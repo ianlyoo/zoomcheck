@@ -325,7 +325,22 @@ test('screen region is offered only when the backend supports it', async () => {
   choose(supported.v.sourceScreen, [supported.v.sourceFolder, supported.v.sourceScreen]);
   assert.equal(shown(supported.v.regionField), true);
   assert.equal(shown(supported.v.folderField), false);
-  assert.ok(problems(supported).includes('화면 영역의 X, Y, 너비, 높이를 입력해 주세요'));
+  assert.ok(!problems(supported).includes('화면 영역의 X, Y, 너비, 높이를 모두 입력하거나 모두 비워 주세요'), 'empty region = whole main screen');
+  type(supported.v.regionX, '0');
+  assert.ok(problems(supported).includes('화면 영역의 X, Y, 너비, 높이를 모두 입력하거나 모두 비워 주세요'));
+});
+
+test('an empty screen region posts the whole main screen', async () => {
+  const h = await booted(statusOff(), { meeting: '123 4567 8901' });
+  openSetup(h);
+  choose(h.v.sourceScreen, [h.v.sourceFolder, h.v.sourceScreen]);
+  select(h.v.preset, 'ollama-local');
+  type(h.v.readerModel, 'qwen2.5vl:7b');
+  tick(h.v.notice);
+  h.v.btnPreview.click();
+  assert.deepEqual(h.take('POST', '/api/vision/preview').body, { kind: 'screen' });
+  h.v.btnStart.click();
+  assert.deepEqual(h.take('POST', '/api/vision/session').body.source, { kind: 'screen' });
 });
 
 /* ---- 요청 본문 ------------------------------------------------------------------------------ */

@@ -232,14 +232,15 @@
     };
   }
   function screenSupported() { return !!(state.status && state.status.screenCaptureSupported); }
+  /* 영역 칸을 모두 비우면 주 화면 전체(백엔드가 실제 픽셀로 잰다). */
+  function regionBlank(form) { return [form.x, form.y, form.width, form.height].every(function (n) { return isNaN(n); }); }
   function sourceOf(form) {
-    return form.sourceKind === 'screen'
-      ? { kind: 'screen', x: form.x, y: form.y, width: form.width, height: form.height }
-      : { kind: 'folder', folderPath: form.folderPath };
+    if (form.sourceKind !== 'screen') { return { kind: 'folder', folderPath: form.folderPath }; }
+    return regionBlank(form) ? { kind: 'screen' } : { kind: 'screen', x: form.x, y: form.y, width: form.width, height: form.height };
   }
   function sourceReady(form) {
     return form.sourceKind === 'screen'
-      ? !isNaN(form.x) && !isNaN(form.y) && form.width > 0 && form.height > 0
+      ? regionBlank(form) || (!isNaN(form.x) && !isNaN(form.y) && form.width > 0 && form.height > 0)
       : form.folderPath.length > 0;
   }
   function destinationHosts(form) {

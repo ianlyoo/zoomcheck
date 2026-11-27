@@ -81,7 +81,7 @@ Restart ZoomCheck after setting them. Free model tiers may log inputs or use the
 1. **Tell participants first.** Use the [notice template](#notice-template) in the course invitation and again at the start of the session.
 2. Enter the meeting ID and upload the Excel roster as usual.
 3. Open **Vision assist** in the dashboard and choose a source:
-   - **Screen region (Windows):** put Zoom in gallery view on the screen where ZoomCheck runs, enter the rectangle (x, y, width, height), and press **Preview** to check it. The preview is shown once and not stored.
+   - **Screen region (Windows):** put Zoom in gallery view on the screen where ZoomCheck runs, enter the rectangle in screen pixels (x, y, width, height) or leave all four empty for the whole main screen, and press **Preview** to check it. The preview is shown once and not stored.
    - **Image folder:** PNG or JPEG files of 4 MB or less (export at 1280 px or less).
 4. Pick a preset or enter an endpoint. Confirm that participants were told. If a model host is not this PC, acknowledge that frames go to that host.
 5. Start in **dry-run** and watch the audit log. Switch to **queue** to get one draft per person with a copy button. Use **live** only after turning on its own confirmation, with the ZoomCheck Zoom App paired and `sendMessageToChat` enabled in its Marketplace configuration.
