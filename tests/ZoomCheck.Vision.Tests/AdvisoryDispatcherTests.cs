@@ -81,7 +81,7 @@ public sealed class AdvisoryDispatcherTests
         await dispatcher.DispatchAsync(Context, [new("p-3", "C", CameraOff, 0.9)], T0.AddMinutes(5), default);
 
         Assert.Equal(2, broadcast.Messages.Count);
-        Assert.Equal(["broadcast_sent", "broadcast_cooldown", "broadcast_sent"], audit.Rows.Select(row => row.Detail).ToArray());
+        Assert.Equal(["broadcast_sent", "broadcast_cooldown", "broadcast_sent"], audit.Rows.Select(row => row.Detail!).ToArray());
     }
 
     [Fact]

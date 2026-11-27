@@ -55,7 +55,7 @@ public sealed class VisionSessionTests
 
         Assert.Equal((2, 2, 0, 0, null), (first.Tiles, first.Matched, first.Unmatched, first.Unreadable, first.Error));
         var decisions = _audit.Rows.Where(row => row.Event == AuditEvents.Decision).ToArray();
-        Assert.Equal([PolicyRules.Debounce, PolicyRules.Advisory], decisions.Select(row => row.Rule).ToArray());
+        Assert.Equal([PolicyRules.Debounce, PolicyRules.Advisory], decisions.Select(row => row.Rule!).ToArray());
         Assert.Equal(("윤태오", "would_send", "dryRun"), (decisions[1].Name, decisions[1].Detail, decisions[1].Mode));
         Assert.Equal(1, session.Dispatcher.Counts.WouldSend);
         Assert.Empty(_broadcast.Messages);

@@ -114,7 +114,7 @@ public sealed class FrameTests : IDisposable
     [InlineData(1024, 768, 1280, 1024, 768)]
     [InlineData(2560, 1600, 1280, 1280, 800)]
     public void Screen_frames_are_scaled_down_to_the_maximum_width(int width, int height, int max, int expectedWidth, int expectedHeight)
-        => Assert.Equal((expectedWidth, expectedHeight), WindowsScreenRegionFrameSource.TargetSize(new ScreenRegion(0, 0, width, height), max));
+        => Assert.Equal((expectedWidth, expectedHeight), new ScreenRegion(0, 0, width, height).ScaledTo(max));
 
     [Fact]
     public async Task Windows_screen_capture_produces_a_downscaled_png_of_the_region()

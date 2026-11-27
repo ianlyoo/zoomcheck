@@ -3,7 +3,12 @@ using System.Runtime.Versioning;
 
 namespace ZoomCheck.Vision.Frames;
 
-public readonly record struct ScreenRegion(int X, int Y, int Width, int Height);
+public readonly record struct ScreenRegion(int X, int Y, int Width, int Height)
+{
+    /// <summary>The frame size sent to the model: the region scaled down to <paramref name="maxWidth"/>, never up.</summary>
+    public (int Width, int Height) ScaledTo(int maxWidth)
+        => Width <= maxWidth ? (Width, Height) : (maxWidth, Math.Max(1, (int)Math.Round(Height * (double)maxWidth / Width)));
+}
 
 /// <summary>
 /// Copies a rectangle of the operator's own Windows desktop with GDI and scales it down in the
@@ -33,16 +38,29 @@ public sealed class WindowsScreenRegionFrameSource : IFrameSource
     public string Label { get; }
 
     public static ScreenRegion PrimaryScreen()
-        => new(0, 0, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN), NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN));
+        => InPhysicalPixels(() => new ScreenRegion(0, 0,
+            NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSCREEN), NativeMethods.GetSystemMetrics(NativeMethods.SM_CYSCREEN)));
+
+    // Regions are physical pixels whatever the process's DPI awareness: measuring and copying share this thread context.
+    private static T InPhysicalPixels<T>(Func<T> action)
+    {
+        var previous = NativeMethods.SetThreadDpiAwarenessContext(NativeMethods.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            if (previous != IntPtr.Zero) NativeMethods.SetThreadDpiAwarenessContext(previous);
+        }
+    }
 
     public Task<VisionFrame> CaptureAsync(CancellationToken cancellationToken)
-        => Task.Run(Capture, cancellationToken);
+        => Task.Run(() => InPhysicalPixels(Capture), cancellationToken);
 
     private VisionFrame Capture()
     {
-        var (width, height) = TargetSize(_region, _maxWidth);
-        // Physical pixels regardless of the process's DPI awareness; restored before returning.
-        var previousDpi = NativeMethods.SetThreadDpiAwarenessContext(NativeMethods.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        var (width, height) = _region.ScaledTo(_maxWidth);
         var screen = NativeMethods.GetDC(IntPtr.Zero);
         var memory = IntPtr.Zero;
         var bitmap = IntPtr.Zero;
@@ -100,19 +118,7 @@ public sealed class WindowsScreenRegionFrameSource : IFrameSource
             if (bitmap != IntPtr.Zero) NativeMethods.DeleteObject(bitmap);
             if (memory != IntPtr.Zero) NativeMethods.DeleteDC(memory);
             if (screen != IntPtr.Zero) NativeMethods.ReleaseDC(IntPtr.Zero, screen);
-            if (previousDpi != IntPtr.Zero) NativeMethods.SetThreadDpiAwarenessContext(previousDpi);
         }
-    }
-
-    internal static (int Width, int Height) TargetSize(ScreenRegion region, int maxWidth)
-    {
-        if (region.Width <= maxWidth)
-        {
-            return (region.Width, region.Height);
-        }
-
-        var height = (int)Math.Round(region.Height * (double)maxWidth / region.Width);
-        return (maxWidth, Math.Max(1, height));
     }
 
     private static class NativeMethods
