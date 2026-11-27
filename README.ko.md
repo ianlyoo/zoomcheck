@@ -8,7 +8,7 @@ Windows에서 Excel 명단과 진행 중인 Zoom 회의 참가자를 공식 Zoom
 [![Windows build](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml/badge.svg)](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml)
 [![Latest release](https://img.shields.io/github/v/release/ianlyoo/zoomcheck)](https://github.com/ianlyoo/zoomcheck/releases/latest)
 
-Zoom 참가자 패널을 화면 인식하거나 UI Automation으로 읽지 않습니다. Business 계정은 공식 Zoom Dashboard API를 조회하고, Pro 경로는 호스트·공동호스트가 회의 안에서 연 Zoom App SDK의 참가자 목록을 사용합니다.
+출석은 공식 Zoom API로만 확인합니다. Business 계정은 공식 Zoom Dashboard API를 조회하고, Pro 경로는 호스트·공동호스트가 회의 안에서 연 Zoom App SDK의 참가자 목록을 사용합니다. 기본으로 꺼져 있는 선택형 [비전 모듈](docs/vision.ko.md)은 운영자 자신의 화면 영역(또는 이미지 폴더)만 읽고, Zoom을 클릭·입력 등으로 조작하지 않습니다.
 
 ## 주요 기능
 
@@ -28,6 +28,7 @@ Zoom 참가자 패널을 화면 인식하거나 UI Automation으로 읽지 않�
 - CSV 내보내기와 API 장애 시 전체 참가자 목록 수동 붙여넣기
 - 번호 열과 번호순 정렬, 회의 현황(접속 인원, 번호순 미참석자, 중복 접속자)을 텍스트로 복사하거나 .txt로 저장
 - 별도 .NET 설치가 필요 없는 Windows 설치 파일과 portable ZIP
+- 기본으로 꺼져 있는 선택형 [비전 모듈](docs/vision.ko.md)(실험 기능): 운영자 화면 영역이나 이미지 폴더에서 갤러리 타일의 이름표와 눈에 보이는 카메라 상태(사람이 보임, 화면에 없음, 카메라 꺼짐)를 운영자가 고른 비전 모델로 읽습니다(OpenCode Zen Jev 기본 선택지 포함). 안내는 기본이 미리보기이고, 운영자 승인 초안이나 이름 없는 회의 채팅 안내로도 보낼 수 있으며, 모든 판단을 추가만 가능한 감사 로그에 남깁니다. 얼굴 인식, 감정·집중도 추론, 화면 저장은 하지 않습니다.
 - 시작 시 새 버전 자동 확인·다운로드와 대시보드에서 한 번 눌러 설치·재시작
 - 처음 설치한 사용자를 위한 6단계 시작 안내, 건너뛰기, 언제든 다시 보기
 - Windows 설정 연동과 사용자 선택 저장을 지원하는 밝은 모드·다크 모드
@@ -60,7 +61,7 @@ Windows PowerShell에서 자격증명을 현재 사용자 환경 변수로 한 �
 
 1. 이 저장소를 fork한 뒤 `render.yaml` Blueprint로 **본인 소유 Render 계정**에 릴레이를 배포하거나, `src/ZoomCheck.Relay`를 본인이 관리하는 HTTPS 서버에 배포합니다. 이 공개 저장소와 GitHub Release에는 특정 개인의 릴레이 주소가 포함되지 않습니다. 일반 사용자 PC를 공개 HTTPS로 노출하지 않습니다. 릴레이는 암호문·공개키·짧은 수명의 세션만 메모리에 보관하고 참가자 정보를 복호화할 수 없습니다.
 2. Zoom Marketplace에서 User-managed General App을 만들고 Meetings 제품과 Zoom App SDK를 켭니다.
-3. SDK API·이벤트는 `getSupportedJsApis`, `getMeetingContext`, `getMeetingUUID`, `getUserContext`, `getMeetingParticipants`, `onParticipantChange`, `setParticipantScreenName`을 추가합니다. Guest Mode는 참가자 목록 API를 지원하지 않으므로 켜지 않습니다. `setParticipantScreenName`을 허용하지 않으면 출석 동기화는 작동하지만 실제 회의 이름 변경 버튼은 사용할 수 없습니다.
+3. SDK API·이벤트는 `getSupportedJsApis`, `getMeetingContext`, `getMeetingUUID`, `getUserContext`, `getMeetingParticipants`, `onParticipantChange`, `setParticipantScreenName`을 추가합니다. Guest Mode는 참가자 목록 API를 지원하지 않으므로 켜지 않습니다. `setParticipantScreenName`을 허용하지 않으면 출석 동기화는 작동하지만 실제 회의 이름 변경 버튼은 사용할 수 없습니다. `sendMessageToChat`도 선택 항목이며, 비전 모듈의 실시간 모드가 이름 없는 안내를 회의 채팅에 올릴 때만 필요합니다.
 4. Home URL과 OAuth Redirect/Allow List에는 `https://YOUR-RELAY/zoom-app/`, Domain Allow List에는 `YOUR-RELAY`를 등록합니다.
 5. 각 Windows PC에서 **설정 → Zoom 앱 (Pro) 페어링 → 내 HTTPS 릴레이 주소**에 본인이 배포한 루트 주소를 저장합니다. ZoomCheck를 완전히 종료하고 다시 실행한 뒤 **새 페어링 코드**를 만드세요. 브라우저 새로고침만으로는 적용되지 않습니다. 공개 설치파일의 `ZoomRelay.BaseUrl`은 의도적으로 비어 있습니다.
 
@@ -124,6 +125,10 @@ flowchart LR
   B --> E[이름·이메일 매칭]
   E --> F[브라우저 대시보드]
   F --> G[CSV 내보내기]
+  V[선택: 운영자 화면 영역 또는 이미지 폴더] --> W[비전 모듈]
+  W -->|화면만| M[비전 모델 주소]
+  W -->|이름표| E
+  W --> D
 ```
 
 Business 실시간 조회는 `GET /v2/metrics/meetings/{meetingId}/participants?type=live`를 사용합니다. Pro 경로는 `getMeetingParticipants()` 전체 스냅샷과 `onParticipantChange` 이벤트를 사용하며, 연결 안정성을 위해 10초마다 전체 스냅샷을 다시 전송합니다. 두 경로는 같은 출석·활동·중복·이름 정리 엔진을 공유합니다.
@@ -133,7 +138,7 @@ Business 실시간 조회는 `GET /v2/metrics/meetings/{meetingId}/participants?
 ```bash
 dotnet restore ZoomCheck.sln
 dotnet test ZoomCheck.sln -c Release
-node --test tests/dashboard-regressions.cjs
+node --test tests/dashboard-regressions.cjs tests/vision-panel.test.cjs
 dotnet run --project src/ZoomCheck.Backend
 ```
 
@@ -154,6 +159,8 @@ Windows 패키지 출력:
 ## 주의
 
 출석 정보는 민감한 데이터입니다. 공식 기록으로 사용하기 전에 검토 필요 항목과 CSV 결과를 사람이 확인하세요.
+
+비전 모듈은 메인테이너가 Jev로 만들어 국내 의학회 필수 온라인 교육에서 실제로 운영한 별도 프로그램을 클린룸 방식으로 다시 구현한 것입니다. 합성 화면으로만 시험했고 정확도는 측정하지 않았습니다. 켜기 전에 참가자에게 먼저 알리세요. 안내문 예시는 [개인정보와 동의](docs/vision.ko.md#개인정보와-동의)에 있습니다.
 
 ## 코드 서명 정책 (Code signing policy)
 

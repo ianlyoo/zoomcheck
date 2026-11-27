@@ -25,11 +25,11 @@ public sealed record VisionLabel(
     /// </summary>
     public static IReadOnlyList<VisionLabel> Defaults { get; } =
     [
-        new(Present, "A person is visible in the video tile.", Advisory: false),
-        new(Away, "The camera is on but nobody is visible in the tile, for example an empty chair or room.", Advisory: true,
+        new(Present, "A person (head and shoulders or body) is visible in the video tile.", Advisory: false),
+        new(Away, "Live video with no person in it: only an empty chair, desk, wall or room is visible.", Advisory: true,
             PrivateTemplate: "{name}님, 지금 화면에 보이지 않아요. 수강 중이시면 화면 앞으로 와 주세요.",
             BroadcastTemplate: "화면에 보이지 않는 분은 출석 확인을 위해 화면 앞으로 와 주세요."),
-        new(CameraOff, "The tile shows a name card, initials or an avatar instead of live video.", Advisory: true,
+        new(CameraOff, "No live video: the tile is a dark card showing only the participant's name, initials or a profile picture.", Advisory: true,
             PrivateTemplate: "{name}님, 카메라가 꺼져 있어요. 출석 확인을 위해 카메라를 켜 주세요.",
             BroadcastTemplate: "카메라가 꺼져 있는 분은 출석 확인을 위해 카메라를 켜 주세요."),
         new(Unreadable, "You cannot tell which state applies.", Advisory: false),

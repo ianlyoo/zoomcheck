@@ -8,7 +8,7 @@ Panel web para Windows que coteja un padrón en Excel con los participantes de u
 [![Windows build](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml/badge.svg)](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml)
 [![Latest release](https://img.shields.io/github/v/release/ianlyoo/zoomcheck)](https://github.com/ianlyoo/zoomcheck/releases/latest)
 
-ZoomCheck no realiza scraping de la ventana ni automatiza la interfaz gráfica de Zoom. Las cuentas Business pueden utilizar la API oficial de Dashboard; las implementaciones Pro pueden usar el Zoom Apps SDK oficial desde una aplicación integrada operada por el anfitrión o coanfitrión. Ambas vías alimentan el mismo motor local de conciliación y asistencia.
+La asistencia se obtiene solo de las API oficiales de Zoom. Las cuentas Business pueden utilizar la API oficial de Dashboard; las implementaciones Pro pueden usar el Zoom Apps SDK oficial desde una aplicación integrada operada por el anfitrión o coanfitrión. Ambas vías alimentan el mismo motor local de conciliación y asistencia. El [módulo de visión](docs/vision.md) opcional, desactivado por defecto, solo lee una región de la propia pantalla del operador (o una carpeta de imágenes) y nunca hace clic, escribe ni automatiza Zoom de ninguna otra forma.
 
 ## Características principales
 
@@ -26,6 +26,7 @@ ZoomCheck no realiza scraping de la ventana ni automatiza la interfaz gráfica d
 - **Instalador autónomo para Windows**: No requiere instalación previa de .NET.
 - **Tema claro y oscuro**: Sincronización con las preferencias de Windows y personalización manual guardada en el equipo.
 - **Seguridad y privacidad local**: Servidor local exclusivo en `http://127.0.0.1:5078`; base de datos bajo `%LOCALAPPDATA%\ZoomCheck`.
+- **Módulo de visión opcional (experimental, desactivado por defecto)**: lee la etiqueta de nombre y el estado visible de la cámara (persona en cuadro, ausente, cámara apagada) de cada mosaico de la galería, desde una región de la pantalla del operador o una carpeta de imágenes, con el modelo de visión que el operador elija (incluye un ajuste para Jev de OpenCode Zen). Los avisos son de simulación por defecto, borradores que aprueba el operador o un único mensaje al chat de la reunión que no nombra a nadie; cada decisión queda en un registro de auditoría de solo inserción. Sin reconocimiento facial, sin inferencia de emociones ni atención y sin guardar imágenes. Es una reimplementación en sala limpia, probada solo con imágenes sintéticas y sin precisión medida. Detalles en [docs/vision.md](docs/vision.md).
 
 ### Encabezados de Excel
 
@@ -42,7 +43,7 @@ La lista necesita una columna de nombre y otra de identificación. Por ejemplo, 
 
 ```bash
 # Pruebas de regresión del panel web (Node.js)
-node --test tests/dashboard-regressions.cjs
+node --test tests/dashboard-regressions.cjs tests/vision-panel.test.cjs
 
 # Pruebas de la solución .NET (requiere SDK 8.0)
 dotnet test ZoomCheck.sln -c Release

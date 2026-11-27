@@ -8,7 +8,7 @@ Windows web dashboard that compares an Excel roster with a live Zoom meeting thr
 [![Windows build](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml/badge.svg)](https://github.com/ianlyoo/zoomcheck/actions/workflows/build-windows-installer.yml)
 [![Latest release](https://img.shields.io/github/v/release/ianlyoo/zoomcheck)](https://github.com/ianlyoo/zoomcheck/releases/latest)
 
-ZoomCheck does not scrape the participant panel or automate Zoom UI. Business accounts can use the Dashboard API; Pro deployments can use the official Zoom Apps SDK from a host/co-host's in-meeting app. Both feed the same local matching and attendance engine.
+Attendance comes only from official Zoom APIs: Business accounts can use the Dashboard API; Pro deployments can use the official Zoom Apps SDK from a host/co-host's in-meeting app. Both feed the same local matching and attendance engine. The optional [vision module](docs/vision.md), off by default, reads only a region of the operator's own screen (or an image folder) and never clicks, types or otherwise automates Zoom.
 
 ## Features
 
@@ -30,6 +30,7 @@ ZoomCheck does not scrape the participant panel or automate Zoom UI. Business ac
 - Light and dark themes with Windows preference sync and saved overrides
 - Local-only listener at `http://127.0.0.1:5078`; data under `%LOCALAPPDATA%\ZoomCheck`
 - Auto, Business API, Pro Zoom App, and manual connection modes
+- Optional, off-by-default [vision module](docs/vision.md) (experimental): reads each gallery tile's name label and visible camera state (person in frame, away, camera off) from the operator's own screen region or an image folder through a vision model you choose, with an OpenCode Zen Jev preset. Reminders run as dry-run by default, as operator-approved drafts, or as one non-naming meeting-chat message, and every decision is written to an append-only audit log. No face recognition, no emotion or attention inference, no stored frames.
 
 ## Business Dashboard API
 
@@ -51,7 +52,7 @@ Fork this repository and deploy `render.yaml` to **your own Render account**, or
 
 In **Settings → Zoom App (Pro) pairing**, save the root address in **My HTTPS relay URL**. Completely exit ZoomCheck, restart it, and generate a **new pairing code**. Refreshing the browser alone does not apply the setting. The address lives outside the installation folder at `%LOCALAPPDATA%\ZoomCheck\config\appsettings.User.json` and survives updates. Explicitly saved relay settings take precedence over the earlier emergency environment variables; PCs without saved settings continue to use `ZOOMCHECK_ZoomRelay__BaseUrl` as before.
 
-Public installers keep `ZoomRelay.BaseUrl` blank. Without a relay or direct HTTPS address, ZoomCheck refuses to create a code that the companion cannot use. A saved URL change also blocks new pairing until restart. An internal custom build may use `build-installer.ps1 -RelayBaseUrl https://YOUR-RELAY/`, but do not publish that artifact if the URL must remain private. Enable `getSupportedJsApis`, `getMeetingContext`, `getMeetingUUID`, `getUserContext`, `getMeetingParticipants`, `onParticipantChange`, and `setParticipantScreenName` in the Zoom App SDK capabilities. The last capability is optional for attendance but required for changing a participant's live display name.
+Public installers keep `ZoomRelay.BaseUrl` blank. Without a relay or direct HTTPS address, ZoomCheck refuses to create a code that the companion cannot use. A saved URL change also blocks new pairing until restart. An internal custom build may use `build-installer.ps1 -RelayBaseUrl https://YOUR-RELAY/`, but do not publish that artifact if the URL must remain private. Enable `getSupportedJsApis`, `getMeetingContext`, `getMeetingUUID`, `getUserContext`, `getMeetingParticipants`, `onParticipantChange`, and `setParticipantScreenName` in the Zoom App SDK capabilities. The last capability is optional for attendance but required for changing a participant's live display name. `sendMessageToChat` is also optional; the vision module's live mode needs it to post its non-naming reminder to the meeting chat.
 
 ZoomCheck checks the runtime role and available APIs instead of assuming the co-host's subscription. The in-meeting user must actually be host/co-host before opening the app and the client must expose `getMeetingParticipants`. The account running the companion must install/approve the app; cross-account or cross-organization testing may require internal distribution or Marketplace test access. Create a new six-digit code for every meeting and after an app reload. The code is single-use and expires after ten minutes.
 
@@ -87,6 +88,10 @@ flowchart LR
   B --> E[Matching and confidence]
   E --> F[Browser dashboard]
   F --> G[CSV export]
+  V[Optional: operator screen region or image folder] --> W[Vision module]
+  W -->|frame only| M[Vision model endpoint]
+  W -->|name labels| E
+  W --> D
 ```
 
 | Project | Responsibility |
@@ -95,6 +100,7 @@ flowchart LR
 | `src/ZoomCheck.Infrastructure` | Excel parsing, SQLite persistence, attendance projection |
 | `src/ZoomCheck.Backend` | Zoom OAuth/API client, controllers, and local web dashboard |
 | `src/ZoomCheck.Relay` | Stateless ciphertext relay and Zoom companion |
+| `src/ZoomCheck.Vision` | Optional vision module: frame sources, model adapters, advisory policy, dispatch, audit log |
 
 The live endpoint is `GET /v2/metrics/meetings/{meetingId}/participants?type=live`. ZoomCheck follows pagination, retries one short `429 Retry-After`, and accepts only participants whose status is `in_meeting`.
 
@@ -103,7 +109,7 @@ The live endpoint is `GET /v2/metrics/meetings/{meetingId}/participants?type=liv
 ```bash
 dotnet restore ZoomCheck.sln
 dotnet test ZoomCheck.sln -c Release
-node --test tests/dashboard-regressions.cjs
+node --test tests/dashboard-regressions.cjs tests/vision-panel.test.cjs
 dotnet run --project src/ZoomCheck.Backend
 ```
 
@@ -129,13 +135,15 @@ Update assets contain no operator-specific Render URL, Zoom app ID, OAuth URL, o
 
 Attendance data is sensitive. Verify ambiguous matches and the exported CSV before using it as an official record. ZoomCheck stores its database locally and does not guarantee attendance accuracy.
 
+The vision module is a clean-room re-implementation of a separate tool the maintainer built with Jev and used in production during a national medical society's mandatory online training; it has been tested only on synthetic frames and its accuracy has not been measured. If you turn it on, tell participants first: see [privacy and consent](docs/vision.md#privacy-and-consent) for a notice template.
+
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - **Committers and reviewers**: [ianlyoo](https://github.com/ianlyoo)
 - **Approvers**: [ianlyoo](https://github.com/ianlyoo)
-- **Privacy policy**: This program does not transfer attendance or personal user data to other networked systems unless specifically requested by the user or operator (aside from read-only release update checks against GitHub Releases). See the full [Code signing policy](CODE_SIGNING.md) for details, third-party privacy statements, and uninstallation instructions.
+- **Privacy policy**: This program does not transfer attendance or personal user data to other networked systems unless specifically requested by the user or operator (aside from read-only release update checks against GitHub Releases). The optional vision module sends screen frames only to a model endpoint the operator configures and turns on for a meeting. See the full [Code signing policy](CODE_SIGNING.md) for details, third-party privacy statements, and uninstallation instructions.
 
 ## License
 
