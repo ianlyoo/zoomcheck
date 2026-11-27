@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZoomCheck vision gallery (synthetic demo)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111214; }
+    body { display: grid; place-items: center; overflow: hidden; }
+    canvas { display: block; width: min(100vw, calc(100vh * 16 / 9)); height: auto; aspect-ratio: 16 / 9; }
+  </style>
+</head>
+<body>
+  <!-- 합성 데모 화면: 가짜 이름과 만화 그림으로 만든 Zoom 갤러리. ?frame=1…6 이면 그 장면만 고정해서 그린다. -->
+  <canvas id="gallery" width="1280" height="720" role="img" aria-label="Synthetic Zoom-style gallery with 12 tiles and fake names"></canvas>
+  <script src="vision-gallery.js?v=0.7.0"></script>
+</body>
+</html>
