@@ -2341,7 +2341,7 @@
     vision_detail_classifier: 'Clasificador {value}',
     vision_detail_interval: 'cada {n} s',
     vision_detail_mode_from: 'Antes: {mode}',
-    vision_detail_streak: '{n} seguidas',
+    vision_detail_streak: 'racha de {n}',
     vision_detail_queued: 'Añadido a borradores',
     vision_detail_would_send: 'Prueba: no se envió',
     vision_detail_broadcast_sent: 'Enviado al chat de la reunión',
