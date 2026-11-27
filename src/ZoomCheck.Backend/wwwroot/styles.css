@@ -616,6 +616,8 @@ body:has(.alert-bar:not([hidden])) .dashboard { height: calc(100vh - 110px); }
   .sync-clock { display: none; }
 }
 
+.connection-strip.is-overflowing { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+
 /* Label above state: the strip holds five items (with AI camera) on any desktop width. */
 @media (min-width: 761px) {
   .connection-item { display: grid; grid-template-columns: max-content max-content; gap: 2px 6px; }
@@ -930,7 +932,8 @@ body { overflow: auto; }
   .vision-setup { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
   .vision-problems, .vision-actions { grid-column: 1 / -1; }
 }
-.vision-actions { position: sticky; bottom: 0; z-index: 1; padding: 10px 0 4px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+/* Sticks over the body's 14px bottom padding so nothing scrolls visibly beneath it. */
+.vision-actions { position: sticky; bottom: -14px; z-index: 1; margin-bottom: -14px; padding: 10px 0 14px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
 @media (min-width: 1600px) {
   .workspace:has(> .vision-panel:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px) minmax(440px, 500px); }
   .vision-panel { grid-column: auto; height: var(--workspace-panel-height); }

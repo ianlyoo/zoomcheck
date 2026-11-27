@@ -78,6 +78,12 @@ class Element {
     this.children.push(child);
     return child;
   }
+  get firstChild() { return this.children[0] || null; }
+  insertBefore(child, ref) {
+    this.appendChild(child);
+    if (ref) { this.children.splice(this.children.indexOf(child), 1); this.children.splice(this.children.indexOf(ref), 0, child); }
+    return child;
+  }
   replaceChildren(...nodes) {
     this.children.forEach(child => { child.parentNode = null; });
     this.children = [];

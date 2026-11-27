@@ -566,7 +566,23 @@
     el.strip = h('button', { type: 'button', className: 'connection-item vision-strip', id: 'btn-vision-detail', 'aria-controls': root.id },
       [el.stripDot, el.stripLabel, el.stripState]);
     var strip = document.querySelector('.connection-strip');
-    if (strip) { strip.appendChild(el.strip); }
+    if (strip) {
+      // First in the strip: on a narrow or long-language header the strip scrolls, and the entry must not be the item cut off.
+      strip.insertBefore(el.strip, strip.firstChild);
+      watchStripOverflow(strip);
+    }
+  }
+
+  /* 상단 연결 줄이 넘치면 오른쪽 끝을 흐리게 해서 가로로 더 있다는 것을 보여 준다. */
+  function watchStripOverflow(strip) {
+    function update() {
+      var hidden = strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
+      var name = String(strip.className || '').replace(/\s*\bis-overflowing\b/g, '');
+      strip.className = hidden ? name + ' is-overflowing' : name;
+    }
+    strip.addEventListener('scroll', update);
+    if (typeof ResizeObserver === 'function') { new ResizeObserver(update).observe(strip); }
+    update();
   }
 
   function buildSetup() {
