@@ -16,7 +16,7 @@ public sealed class ZoomRelayService : IDisposable
     private readonly ZoomRelaySettingsStore _settings;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<ZoomRelayRenameResultPayload>> _pendingRenames = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<ZoomRelayCommandResultPayload>> _pendingCommands = new(StringComparer.Ordinal);
     private RelaySession? _session;
     private long _settingsVersion;
 
@@ -118,13 +118,59 @@ public sealed class ZoomRelayService : IDisposable
         }
     }
 
-    public async Task<ZoomRelayRenameResultPayload> RenameParticipantAsync(
+    public Task<ZoomRelayCommandResultPayload> RenameParticipantAsync(
         string participantUuid,
         string screenName,
         CancellationToken cancellationToken = default)
+        => SendCommandAsync(
+            "rename-participant",
+            "setParticipantScreenName",
+            "The connected Zoom client does not support changing participant screen names.",
+            commandId => new ZoomRelayRenameCommandPayload(commandId, participantUuid, screenName, _timeProvider.GetUtcNow()),
+            "Zoom did not confirm the participant rename request in time.",
+            cancellationToken);
+
+    /// <summary>
+    /// Asks the paired companion to post one message to the meeting chat (Zoom Apps
+    /// <c>sendMessageToChat</c>). Used only by the vision module's live non-naming broadcast.
+    /// </summary>
+    public Task<ZoomRelayCommandResultPayload> BroadcastMessageAsync(
+        string message,
+        CancellationToken cancellationToken = default)
+        => SendCommandAsync(
+            "broadcast-message",
+            "sendMessageToChat",
+            "The connected Zoom client does not support sending chat messages.",
+            commandId => new ZoomRelayBroadcastCommandPayload(commandId, message, _timeProvider.GetUtcNow()),
+            "Zoom did not confirm the chat message in time.",
+            cancellationToken);
+
+    /// <summary>The companion is paired, online, and reports <c>sendMessageToChat</c>.</summary>
+    public bool CanBroadcast
+    {
+        get
+        {
+            if (!GetStatus().Connected)
+            {
+                return false;
+            }
+            lock (_gate)
+            {
+                return _session?.SupportedApis.Contains("sendMessageToChat") == true;
+            }
+        }
+    }
+
+    private async Task<ZoomRelayCommandResultPayload> SendCommandAsync(
+        string messageType,
+        string requiredApi,
+        string unsupportedMessage,
+        Func<string, object> createPayload,
+        string timeoutMessage,
+        CancellationToken cancellationToken)
     {
         var commandId = Guid.NewGuid().ToString("N");
-        var completion = new TaskCompletionSource<ZoomRelayRenameResultPayload>(
+        var completion = new TaskCompletionSource<ZoomRelayCommandResultPayload>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         await _sessionGate.WaitAsync(cancellationToken);
@@ -135,33 +181,30 @@ public sealed class ZoomRelayService : IDisposable
             lock (_gate)
             {
                 session = RequireConnectedSession();
-                if (!session.SupportedApis.Contains("setParticipantScreenName"))
+                if (!session.SupportedApis.Contains(requiredApi))
                 {
-                    throw new ZoomAppBridgeException(
-                        ZoomAppBridgeError.UnsupportedClient,
-                        "The connected Zoom client does not support changing participant screen names.");
+                    throw new ZoomAppBridgeException(ZoomAppBridgeError.UnsupportedClient, unsupportedMessage);
                 }
                 sequence = ++session.SendSequence;
             }
 
-            if (!_pendingRenames.TryAdd(commandId, completion))
+            if (!_pendingCommands.TryAdd(commandId, completion))
             {
-                throw new ZoomParticipantRenameException("Could not create a unique rename request.");
+                throw new ZoomRelayCommandException("Could not create a unique relay command.");
             }
 
             var envelope = ZoomRelayCryptography.Encrypt(
-                new ZoomRelayRenameCommandPayload(
-                    commandId, participantUuid, screenName, _timeProvider.GetUtcNow()),
+                createPayload(commandId),
                 session.Keys!.DesktopToCompanion,
                 session.Id,
                 RelayDirection.DesktopToCompanion,
                 sequence,
-                "rename-participant");
+                messageType);
             await _client.SendDesktopAsync(session.Id, session.Token, envelope, cancellationToken);
         }
         catch
         {
-            _pendingRenames.TryRemove(commandId, out _);
+            _pendingCommands.TryRemove(commandId, out _);
             throw;
         }
         finally
@@ -175,12 +218,11 @@ public sealed class ZoomRelayService : IDisposable
         }
         catch (TimeoutException ex)
         {
-            throw new ZoomParticipantRenameException(
-                "Zoom did not confirm the participant rename request in time.", ex);
+            throw new ZoomRelayCommandException(timeoutMessage, ex);
         }
         finally
         {
-            _pendingRenames.TryRemove(commandId, out _);
+            _pendingCommands.TryRemove(commandId, out _);
         }
     }
 
@@ -291,14 +333,15 @@ public sealed class ZoomRelayService : IDisposable
                     session.SetSupportedApis(payload.SupportedApis);
                     session.LastSeenAt = _timeProvider.GetUtcNow();
                 }
-                else if (string.Equals(envelope.MessageType, "rename-participant-result", StringComparison.Ordinal))
+                else if (string.Equals(envelope.MessageType, "rename-participant-result", StringComparison.Ordinal)
+                    || string.Equals(envelope.MessageType, "broadcast-message-result", StringComparison.Ordinal))
                 {
-                    var payload = ZoomRelayCryptography.Decrypt<ZoomRelayRenameResultPayload>(
+                    var payload = ZoomRelayCryptography.Decrypt<ZoomRelayCommandResultPayload>(
                         envelope, session.Keys.CompanionToDesktop, session.Id, RelayDirection.CompanionToDesktop);
                     session.LastReceivedSequence = envelope.Sequence;
                     session.LastSeenAt = _timeProvider.GetUtcNow();
                     if (!string.IsNullOrWhiteSpace(payload.CommandId)
-                        && _pendingRenames.TryGetValue(payload.CommandId, out var pending))
+                        && _pendingCommands.TryGetValue(payload.CommandId, out var pending))
                     {
                         pending.TrySetResult(payload);
                     }
@@ -346,12 +389,12 @@ public sealed class ZoomRelayService : IDisposable
     private void OnSettingsChanged()
     {
         Interlocked.Increment(ref _settingsVersion);
-        FailPendingRenames("The ZoomCheck relay URL changed before the rename was confirmed.");
+        FailPendingCommands("The ZoomCheck relay URL changed before Zoom confirmed the command.");
     }
 
     private void ReplaceSession(RelaySession session)
     {
-        FailPendingRenames("The Zoom relay session changed before the rename was confirmed.");
+        FailPendingCommands("The Zoom relay session changed before Zoom confirmed the command.");
         lock (_gate)
         {
             _session?.Dispose();
@@ -362,7 +405,7 @@ public sealed class ZoomRelayService : IDisposable
     public void Dispose()
     {
         _settings.Changed -= OnSettingsChanged;
-        FailPendingRenames("The Zoom relay service stopped before the rename was confirmed.");
+        FailPendingCommands("The Zoom relay service stopped before Zoom confirmed the command.");
         lock (_gate)
         {
             _session?.Dispose();
@@ -371,13 +414,13 @@ public sealed class ZoomRelayService : IDisposable
         _sessionGate.Dispose();
     }
 
-    private void FailPendingRenames(string message)
+    private void FailPendingCommands(string message)
     {
-        foreach (var pending in _pendingRenames.Values)
+        foreach (var pending in _pendingCommands.Values)
         {
-            pending.TrySetException(new ZoomParticipantRenameException(message));
+            pending.TrySetException(new ZoomRelayCommandException(message));
         }
-        _pendingRenames.Clear();
+        _pendingCommands.Clear();
     }
 
     private sealed class RelaySession : IDisposable
@@ -426,9 +469,9 @@ public sealed class ZoomRelayService : IDisposable
     }
 }
 
-public sealed class ZoomParticipantRenameException : Exception
+public sealed class ZoomRelayCommandException : Exception
 {
-    public ZoomParticipantRenameException(string message, Exception? innerException = null)
+    public ZoomRelayCommandException(string message, Exception? innerException = null)
         : base(message, innerException)
     {
     }

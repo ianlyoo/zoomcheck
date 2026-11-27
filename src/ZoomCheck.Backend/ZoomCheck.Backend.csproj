@@ -21,6 +21,7 @@
     <ProjectReference Include="..\ZoomCheck.Core\ZoomCheck.Core.csproj" />
     <ProjectReference Include="..\ZoomCheck.Infrastructure\ZoomCheck.Infrastructure.csproj" />
     <ProjectReference Include="..\ZoomCheck.Relay.Contracts\ZoomCheck.Relay.Contracts.csproj" />
+    <ProjectReference Include="..\ZoomCheck.Vision\ZoomCheck.Vision.csproj" />
   </ItemGroup>
 
 </Project>

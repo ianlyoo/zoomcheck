@@ -74,7 +74,13 @@ public sealed record ZoomRelayRenameCommandPayload(
     string ScreenName,
     DateTimeOffset RequestedAt);
 
-public sealed record ZoomRelayRenameResultPayload(
+public sealed record ZoomRelayBroadcastCommandPayload(
+    string CommandId,
+    string Message,
+    DateTimeOffset RequestedAt);
+
+/// <summary>Companion reply to a rename or broadcast command.</summary>
+public sealed record ZoomRelayCommandResultPayload(
     string? CommandId,
     bool Success,
     string? ErrorCode,

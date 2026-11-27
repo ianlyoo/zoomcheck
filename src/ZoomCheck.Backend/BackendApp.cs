@@ -6,6 +6,10 @@ using ZoomCheck.Infrastructure.Options;
 using ZoomCheck.Infrastructure.Persistence;
 using ZoomCheck.Infrastructure.Roster;
 using ZoomCheck.Infrastructure.Services;
+using ZoomCheck.Vision.Audit;
+using ZoomCheck.Vision.Dispatch;
+using ZoomCheck.Vision.Models;
+using ZoomCheck.Vision.Sessions;
 
 namespace ZoomCheck.Backend;
 
@@ -34,6 +38,7 @@ public static class BackendApp
         builder.Services.Configure<ZoomRecoveryOptions>(builder.Configuration.GetSection(ZoomRecoveryOptions.SectionName));
         builder.Services.Configure<DashboardOptions>(builder.Configuration.GetSection(DashboardOptions.SectionName));
         builder.Services.Configure<UpdateOptions>(builder.Configuration.GetSection(UpdateOptions.SectionName));
+        builder.Services.Configure<VisionOptions>(builder.Configuration.GetSection(VisionOptions.SectionName));
         var storageOptions = builder.Configuration.GetSection(StorageOptions.SectionName).Get<StorageOptions>() ?? new StorageOptions();
         if (OperatingSystem.IsWindows()
             && string.Equals(storageOptions.DatabasePath, "data/zoomcheck.db", StringComparison.OrdinalIgnoreCase))
@@ -65,6 +70,13 @@ public static class BackendApp
         builder.Services.AddHttpClient(UpdateService.HttpClientName);
         builder.Services.AddSingleton<UpdateService>();
         builder.Services.AddHostedService<UpdateBackgroundService>();
+        // Optional vision module: registered but inert until the operator opts in per meeting.
+        builder.Services.AddHttpClient(VisionSessionService.HttpClientName);
+        builder.Services.AddSingleton<IVisionAuditStore>(new SqliteVisionAuditStore(storageOptions.DatabasePath));
+        builder.Services.AddSingleton<IVisionRoster, VisionRosterAdapter>();
+        builder.Services.AddSingleton<IBroadcastSender, RelayBroadcastSender>();
+        builder.Services.AddSingleton(VisionApiKeys.FromEnvironment());
+        builder.Services.AddSingleton<VisionSessionService>();
         builder.Services.AddControllers()
             .AddApplicationPart(typeof(BackendApp).Assembly)
             .AddJsonOptions(options =>

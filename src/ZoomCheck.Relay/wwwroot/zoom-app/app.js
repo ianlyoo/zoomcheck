@@ -8,7 +8,7 @@
   var sdk = window.zoomSdk;
   var subtle = window.crypto && window.crypto.subtle;
 
-  var CAPABILITIES = ['getSupportedJsApis', 'getMeetingContext', 'getMeetingUUID', 'getUserContext', 'getMeetingParticipants', 'onParticipantChange', 'setParticipantScreenName'];
+  var CAPABILITIES = ['getSupportedJsApis', 'getMeetingContext', 'getMeetingUUID', 'getUserContext', 'getMeetingParticipants', 'onParticipantChange', 'setParticipantScreenName', 'sendMessageToChat'];
   var REQUIRED = ['getMeetingParticipants', 'getMeetingContext', 'getUserContext'];
 
   var PROTOCOL = 'zoomcheck-relay';
@@ -26,6 +26,8 @@
   var MSG_SYNC_REQUEST = 'sync-request';
   var MSG_RENAME_REQUEST = 'rename-participant';
   var MSG_RENAME_RESULT = 'rename-participant-result';
+  var MSG_BROADCAST_REQUEST = 'broadcast-message';
+  var MSG_BROADCAST_RESULT = 'broadcast-message-result';
 
   var zoom = { meetingId: null, meetingUuid: null, role: null, userId: null, screenName: null, supported: [] };
   var session = null; // { id, token, sendKey, receiveKey, sequence, lastReceived }
@@ -370,7 +372,41 @@
     if (message.messageType === MSG_RENAME_REQUEST) {
       return renameParticipant(message.body || {});
     }
+    if (message.messageType === MSG_BROADCAST_REQUEST) {
+      return broadcastMessage(message.body || {});
+    }
     return null;
+  }
+
+  // Optional vision module, live mode: one non-naming notice to the meeting chat.
+  // The desktop app only sends operator-configured templates that contain no names.
+  function broadcastMessage(command) {
+    var commandId = String(command.commandId || '');
+    var text = String(command.message || '').replace(/\s+/g, ' ').trim();
+    var valid = /^[a-f0-9]{32}$/i.test(commandId) && text.length > 0 && text.length <= 500;
+    var supported = zoom.supported.indexOf('sendMessageToChat') >= 0;
+    if (!valid || !supported || !isHostRole(zoom.role)) {
+      return sendMessage(MSG_BROADCAST_RESULT, {
+        commandId: commandId,
+        success: false,
+        errorCode: !valid ? 'invalid-command' : (!supported ? 'unsupported-client' : 'insufficient-role'),
+        completedAt: new Date().toISOString()
+      }).catch(function () { return null; });
+    }
+
+    return sdk.sendMessageToChat({ message: text }).then(function () {
+      show('회의 채팅에 안내를 보냈습니다.', 'ok');
+      return sendMessage(MSG_BROADCAST_RESULT, {
+        commandId: commandId, success: true, errorCode: null, completedAt: new Date().toISOString()
+      });
+    }).catch(function (error) {
+      var code = String((error && (error.code || error.errorCode)) || 'zoom-sdk-error')
+        .replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+      show('회의 채팅에 안내를 보내지 못했습니다' + (code ? ' · ' + code : '') + '.', 'bad');
+      return sendMessage(MSG_BROADCAST_RESULT, {
+        commandId: commandId, success: false, errorCode: code, completedAt: new Date().toISOString()
+      }).catch(function () { return null; });
+    });
   }
 
   function renameParticipant(command) {

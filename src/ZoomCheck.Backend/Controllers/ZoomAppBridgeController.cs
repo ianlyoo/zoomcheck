@@ -126,7 +126,7 @@ public sealed class ZoomAppBridgeController : ControllerBase
         {
             return MapProblem(ex);
         }
-        catch (ZoomParticipantRenameException ex)
+        catch (ZoomRelayCommandException ex)
         {
             return Problem(
                 title: "Zoom participant name change was not confirmed.",
