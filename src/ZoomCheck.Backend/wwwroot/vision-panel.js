@@ -850,7 +850,8 @@
     el.destination.className = 'vision-destination' + (remote ? ' is-remote' : '');
     var keySet = !!(state.status && state.status.apiKeyConfigured);
     setText(el.keyStatus, t(keySet ? 'vision_key_set' : 'vision_key_missing'));
-    el.keyStatus.className = keySet ? 'is-ok' : 'is-warn';
+    // A model on this PC usually needs no key; a missing key warns only when frames leave the PC.
+    el.keyStatus.className = keySet ? 'is-ok' : remote ? 'is-warn' : '';
     setText(el.keyNoteBefore, t('vision_key_note_before'));
     setText(el.keyNoteAfter, t('vision_key_note_after'));
 
