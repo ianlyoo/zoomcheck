@@ -119,9 +119,9 @@ public sealed class FrameTests : IDisposable
     [Fact]
     public async Task Windows_screen_capture_produces_a_downscaled_png_of_the_region()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
         {
-            return; // GDI capture exists only on Windows; CI runs this on windows-latest.
+            return; // GDI capture needs a visible Windows desktop (CI: windows-latest); a service or SSH session has none.
         }
 
         var source = new WindowsScreenRegionFrameSource(new ScreenRegion(0, 0, 640, 480), 320, _clock);

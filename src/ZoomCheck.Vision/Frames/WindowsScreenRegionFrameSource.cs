@@ -67,7 +67,10 @@ public sealed class WindowsScreenRegionFrameSource : IFrameSource
             if (!NativeMethods.StretchBlt(memory, 0, 0, width, height, screen, _region.X, _region.Y, _region.Width, _region.Height,
                     NativeMethods.SRCCOPY | NativeMethods.CAPTUREBLT))
             {
-                throw new FrameSourceException($"Screen copy failed (Win32 error {Marshal.GetLastWin32Error()}).");
+                var error = Marshal.GetLastWin32Error();
+                throw new FrameSourceException(error == NativeMethods.ERROR_ACCESS_DENIED
+                    ? "Windows refused the screen copy: ZoomCheck must run in the signed-in desktop session, not as a service or over remote shell."
+                    : $"Screen copy failed (Win32 error {error}).");
             }
 
             var info = new NativeMethods.BITMAPINFO
@@ -119,6 +122,7 @@ public sealed class WindowsScreenRegionFrameSource : IFrameSource
         public const int HALFTONE = 4;
         public const int SRCCOPY = 0x00CC0020;
         public const int CAPTUREBLT = 0x40000000;
+        public const int ERROR_ACCESS_DENIED = 5;
         public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new(-4);
 
         [StructLayout(LayoutKind.Sequential)]
