@@ -44,11 +44,22 @@ public sealed class VisionSessionService : IAsyncDisposable
         IVisionRoster roster,
         IBroadcastSender broadcast,
         VisionApiKeys keys,
+        VisionSettingsFileStatus settingsFile,
         TimeProvider clock)
     {
         _options = options.Value;
         _options.Policy.Validated();
-        _labels = _options.ResolveLabels();
+        SettingsError = settingsFile.Problem;
+        try
+        {
+            _labels = _options.ResolveLabels();
+        }
+        catch (ArgumentException ex)
+        {
+            // Shown in the panel and refused at start; the defaults only fill the status view meanwhile.
+            _labels = VisionLabel.Defaults;
+            SettingsError ??= $"{settingsFile.Path}: {ex.Message}";
+        }
         _httpClients = httpClients;
         _audit = audit;
         _roster = roster;
@@ -58,6 +69,9 @@ public sealed class VisionSessionService : IAsyncDisposable
     }
 
     public VisionSession? Current => Volatile.Read(ref _session);
+
+    /// <summary>A problem in vision.json or the configured labels; while set, no session starts.</summary>
+    public string? SettingsError { get; }
     public IReadOnlyList<VisionLabel> Labels => _labels;
     public VisionOptions Options => _options;
     public bool ApiKeyConfigured => _keys.ReaderKeyConfigured;
@@ -66,6 +80,11 @@ public sealed class VisionSessionService : IAsyncDisposable
 
     public async Task<VisionSession> StartAsync(VisionStartRequest request, CancellationToken cancellationToken)
     {
+        if (SettingsError is not null)
+        {
+            throw new VisionRequestException("invalid_settings", SettingsError);
+        }
+
         if (!request.ParticipantsNotified)
         {
             throw new VisionRequestException("notice_required", "Confirm that participants were told about the AI camera check before starting.");

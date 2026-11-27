@@ -30,6 +30,7 @@ public static class BackendApp
         ZoomRelaySettingsStore.AddUserConfiguration(
             builder.Configuration,
             ZoomRelaySettingsStore.UserSettingsPath(builder.Environment));
+        var visionSettingsFile = VisionSettingsFile.AddTo(builder.Configuration, VisionSettingsFile.PathFor(builder.Environment));
 
         builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
         builder.Services.Configure<ZoomOptions>(builder.Configuration.GetSection(ZoomOptions.SectionName));
@@ -76,7 +77,9 @@ public static class BackendApp
         builder.Services.AddSingleton<IVisionRoster, VisionRosterAdapter>();
         builder.Services.AddSingleton<IBroadcastSender, RelayBroadcastSender>();
         builder.Services.AddSingleton(VisionApiKeys.FromEnvironment());
+        builder.Services.AddSingleton(visionSettingsFile);
         builder.Services.AddSingleton<VisionSessionService>();
+        builder.Services.AddHostedService<VisionAuditRetentionService>();
         builder.Services.AddControllers()
             .AddApplicationPart(typeof(BackendApp).Assembly)
             .AddJsonOptions(options =>

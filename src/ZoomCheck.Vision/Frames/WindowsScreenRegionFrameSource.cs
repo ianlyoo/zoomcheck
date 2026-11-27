@@ -31,7 +31,7 @@ public sealed class WindowsScreenRegionFrameSource : IFrameSource
         _region = region;
         _maxWidth = Math.Max(320, maxWidth);
         _clock = clock;
-        Label = $"Screen {region.X},{region.Y} · {region.Width}×{region.Height}";
+        Label = $"{region.X},{region.Y} · {region.Width}×{region.Height}";
     }
 
     public string Kind => "screen";

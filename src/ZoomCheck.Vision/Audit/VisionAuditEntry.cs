@@ -40,4 +40,7 @@ public interface IVisionAuditStore
 
     /// <summary>Newest first.</summary>
     Task<IReadOnlyList<VisionAuditEntry>> ListAsync(int limit, CancellationToken cancellationToken = default);
+
+    /// <summary>The retention period's only deletion path: removes rows older than <paramref name="cutoff"/>; returns how many.</summary>
+    Task<int> PurgeOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);
 }

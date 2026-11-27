@@ -78,7 +78,7 @@ public sealed class FrameTests : IDisposable
         for (var i = 0; i < 3; i++) widths.Add((await source.CaptureAsync(default)).Width);
 
         Assert.Equal([100, 200, 100], widths);
-        Assert.EndsWith("· 2 images", source.Label);
+        Assert.Equal(Path.GetFullPath(_folder.FullName), source.Label);
         Assert.Equal("folder", source.Kind);
     }
 

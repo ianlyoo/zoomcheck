@@ -109,7 +109,8 @@ public sealed class VisionController(VisionSessionService vision) : ControllerBa
             vision.ApiKeyConfigured,
             OperatingSystem.IsWindows(),
             new VisionPolicyView(policy.DebounceSamples, policy.CooldownMinutes, policy.MaxPerParticipant, policy.GlobalPerMinute,
-                policy.JoinGraceSeconds, policy.MinConfidence));
+                policy.JoinGraceSeconds, policy.MinConfidence),
+            vision.SettingsError);
     }
 
     private VisionSessionView BuildSession(VisionSession session)

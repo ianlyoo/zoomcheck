@@ -96,11 +96,12 @@ public sealed class VisionSession
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        var classifier = Settings.Classifier is { } c ? $"{c.Host} {c.Model}" : "same as reader";
+        // "key=value; …" tokens: readable in the database, localized by the dashboard.
+        var classifier = Settings.Classifier is { } c ? $"{c.Host} {c.Model}" : "reader";
         return Write(AuditEvents.SessionStarted, Dispatcher.Mode,
-            $"participants notified: confirmed by operator; remote host acknowledged: {(Settings.RemoteEndpointAcknowledged ? "yes" : "not needed")}; " +
-            $"source: {_source.Label}; reader: {Settings.Reader.Host} {Settings.Reader.Model}; classifier: {classifier}; " +
-            $"interval: {Settings.SampleInterval.TotalSeconds:0}s", cancellationToken);
+            $"notice=confirmed; remote_ack={(Settings.RemoteEndpointAcknowledged ? "yes" : "not_needed")}; " +
+            $"source_kind={_source.Kind}; source={_source.Label}; reader={Settings.Reader.Host} {Settings.Reader.Model}; " +
+            $"classifier={classifier}; interval_s={Settings.SampleInterval.TotalSeconds:0}", cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
@@ -114,7 +115,7 @@ public sealed class VisionSession
         }
         var previous = Dispatcher.Mode;
         Dispatcher.Mode = mode;
-        await Write(AuditEvents.ModeChanged, mode, $"from {AdvisoryDispatcher.ModeName(previous)}", cancellationToken);
+        await Write(AuditEvents.ModeChanged, mode, $"from={AdvisoryDispatcher.ModeName(previous)}", cancellationToken);
     }
 
     public async Task SetPausedAsync(bool paused, CancellationToken cancellationToken)
@@ -216,10 +217,10 @@ public sealed class VisionSession
                     unmatched++;
                     if (IsAdvisory(tile.Label))
                     {
+                        // Name is the label text as read; no roster person is attached.
                         await _audit.AppendAsync(new VisionAuditEntry(now, Id, Settings.MeetingId, AuditEvents.Decision,
-                            Label: tile.Label, Confidence: tile.Confidence, Rule: PolicyRules.Unmatched,
-                            Mode: AdvisoryDispatcher.ModeName(Dispatcher.Mode), Model: ModelName, PromptVersion: VisionPrompts.Version,
-                            Detail: $"name label read as \"{tile.NameText}\""), cancellationToken);
+                            Name: tile.NameText, Label: tile.Label, Confidence: tile.Confidence, Rule: PolicyRules.Unmatched,
+                            Mode: AdvisoryDispatcher.ModeName(Dispatcher.Mode), Model: ModelName, PromptVersion: VisionPrompts.Version), cancellationToken);
                     }
                     continue;
                 }
@@ -250,7 +251,7 @@ public sealed class VisionSession
                     await _audit.AppendAsync(new VisionAuditEntry(now, Id, Settings.MeetingId, AuditEvents.Decision,
                         PersonId: person.Id, Name: person.Name, Label: tile.Label, Confidence: tile.Confidence, Rule: decision.Rule,
                         Mode: AdvisoryDispatcher.ModeName(Dispatcher.Mode), Model: ModelName, PromptVersion: VisionPrompts.Version,
-                        Detail: $"streak {decision.Streak}"), cancellationToken);
+                        Detail: $"streak={decision.Streak}"), cancellationToken);
                 }
             }
 

@@ -12,7 +12,7 @@
   var LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
   var INTERVAL = { min: 5, max: 600, initial: 20 };
   var ERROR_CODES = ['notice_required', 'remote_ack_required', 'live_confirm_required', 'invalid_source', 'invalid_endpoint',
-    'screen_unsupported', 'roster_required', 'already_running', 'not_running', 'paused', 'not_found'];
+    'screen_unsupported', 'roster_required', 'already_running', 'not_running', 'paused', 'not_found', 'invalid_settings'];
   /* 서버 상태가 화면과 달라서 난 오류: 최신 상태를 다시 읽으면 해소된다. */
   var RELOAD_STATUS_ON = ['already_running', 'not_running', 'paused'];
   var SAVED_FIELDS = ['sourceKind', 'folderPath', 'x', 'y', 'width', 'height', 'preset', 'readerBaseUrl', 'readerModel',
@@ -68,6 +68,55 @@
     if (ERROR_CODES.indexOf(code) >= 0) { return t('vision_error_' + code); }
     if (error && error.status === 0) { return t('vision_error_network'); }
     return t('vision_error_unknown', { code: code || (error && error.status) || '?' });
+  }
+
+  /* 백엔드의 영어 오류 문장 중 아는 것은 번역하고, 모르는 것은 그대로 보여 준다. */
+  function modelError(text) {
+    var value = String(text || '');
+    var match = /^(reader|classifier) returned HTTP (\d+)$/.exec(value);
+    if (match) { return t('vision_err_http', { who: t('vision_err_who_' + match[1]), code: match[2] }); }
+    match = /^(reader|classifier) (timed out|unreachable)$/.exec(value);
+    if (match) { return t(match[2] === 'timed out' ? 'vision_err_timeout' : 'vision_err_unreachable', { who: t('vision_err_who_' + match[1]) }); }
+    if (/^(malformed (reader|classifier) response|malformed model reply|empty model reply)$/.test(value)) { return t('vision_err_malformed'); }
+    return value;
+  }
+  function sourceText(kind, label) {
+    if (!label) { return '–'; }
+    return kind === 'screen' ? t('vision_source_screen') + ' ' + label : label;
+  }
+  /* 기록의 detail은 "key=value" 토큰이다(데이터베이스용). 화면에는 언어별 문장으로 바꿔 보여 준다. */
+  function pairs(text) {
+    var out = {};
+    String(text).split(/;\s*|\s+(?=[a-z_]+=)/).forEach(function (part) {
+      var at = part.indexOf('=');
+      if (at > 0) { out[part.slice(0, at).trim()] = part.slice(at + 1).trim(); }
+    });
+    return out;
+  }
+  function detailText(row) {
+    var detail = String(row.detail || '');
+    if (!detail || row.event === 'operator_action') { return ''; }
+    if (row.event === 'sample' && detail.indexOf('error: ') === 0) { return t('vision_detail_error', { error: modelError(detail.slice(7)) }); }
+    if (detail.indexOf('broadcast_failed: ') === 0) { return t('vision_detail_broadcast_failed', { error: detail.slice(18) }); }
+    if (known('vision_detail_' + detail)) { return t('vision_detail_' + detail); }
+    var kv = pairs(detail);
+    if (row.event === 'sample' && kv.tiles !== undefined) {
+      return t('vision_detail_sample', { tiles: kv.tiles, matched: kv.matched, unmatched: kv.unmatched, unreadable: kv.unreadable,
+        seconds: (Number(kv.latency_ms) / 1000).toFixed(1) });
+    }
+    if (row.event === 'session_started' && kv.notice) {
+      return [
+        t('vision_detail_notice'),
+        t(kv.remote_ack === 'yes' ? 'vision_detail_remote_yes' : 'vision_detail_remote_none'),
+        sourceText(kv.source_kind, kv.source),
+        t('vision_detail_reader', { value: kv.reader || '–' }),
+        kv.classifier === 'reader' ? t('vision_classifier_reader') : t('vision_detail_classifier', { value: kv.classifier || '–' }),
+        t('vision_detail_interval', { n: kv.interval_s || '–' })
+      ].join(' · ');
+    }
+    if (kv.from) { return t('vision_detail_mode_from', { mode: term('vision_mode_', kv.from) }); }
+    if (kv.streak) { return t('vision_detail_streak', { n: kv.streak }); }
+    return row.event === 'error' || row.event === 'sample' ? modelError(detail) : detail;
   }
 
   /* ---- 형식 ---------------------------------------------------------------------------- */
@@ -407,7 +456,7 @@
     render();
     return request('POST', '/preview', sourceOf(form)).then(function (result) {
       state.previewBusy = false;
-      state.preview = result;
+      state.preview = result && Object.assign({ kind: form.sourceKind }, result);
       render();
     }, function (error) {
       state.previewBusy = false;
@@ -477,8 +526,9 @@
 
     /* 상태 보기: 꺼짐 · 확인 불가 · 설정 · 실행 중 */
     el.offText = h('p');
+    el.settingsText = h('p', { className: 'vision-warning', hidden: true });
     el.btnSetup = h('button', { type: 'button', className: 'btn primary compact' });
-    el.offBlock = h('div', { className: 'vision-off' }, [el.offText, el.btnSetup]);
+    el.offBlock = h('div', { className: 'vision-off' }, [el.offText, el.settingsText, el.btnSetup]);
 
     el.unavailableText = h('p');
     el.btnRetry = h('button', { type: 'button', className: 'btn secondary compact' });
@@ -786,6 +836,9 @@
     setText(el.unavailableText, t('vision_unavailable'));
     setText(el.btnRetry, t('vision_retry'));
     setText(el.offText, t('vision_off_line'));
+    var settingsError = state.status && state.status.settingsError;
+    el.settingsText.hidden = !settingsError;
+    setText(el.settingsText, settingsError ? t('vision_settings_problem', { detail: settingsError }) : '');
     setText(el.btnSetup, t('vision_setup_action'));
     if (!el.setupBlock.hidden) { renderSetup(); }
     if (isRunning) { renderRunning(); }
@@ -828,7 +881,7 @@
       el.previewImage.setAttribute('width', String(state.preview.width || 960));
       el.previewImage.setAttribute('height', String(state.preview.height || 540));
       el.previewImage.setAttribute('alt', t('vision_preview_alt'));
-      setText(el.previewCaption, t('vision_preview_caption', { label: state.preview.label || '' }));
+      setText(el.previewCaption, t('vision_preview_caption', { label: sourceText(state.preview.kind, state.preview.label) }));
     } else if (el.previewImage.getAttribute('src')) {
       el.previewImage.removeAttribute('src');
     }
@@ -850,8 +903,7 @@
     el.destination.className = 'vision-destination' + (remote ? ' is-remote' : '');
     var keySet = !!(state.status && state.status.apiKeyConfigured);
     setText(el.keyStatus, t(keySet ? 'vision_key_set' : 'vision_key_missing'));
-    // A model on this PC usually needs no key; a missing key warns only when frames leave the PC.
-    el.keyStatus.className = keySet ? 'is-ok' : remote ? 'is-warn' : '';
+    el.keyStatus.className = keySet ? 'is-ok' : '';
     setText(el.keyNoteBefore, t('vision_key_note_before'));
     setText(el.keyNoteAfter, t('vision_key_note_after'));
 
@@ -916,7 +968,7 @@
       .filter(function (host, index, all) { return host && all.indexOf(host) === index; });
     setText(el.sessionLine, t('vision_session_line', {
       meeting: current.meetingId || '–',
-      source: (current.source && current.source.label) || '–',
+      source: current.source ? sourceText(current.source.kind, current.source.label) : '–',
       hosts: hosts.join(', ') || '–',
       where: t(endpoint.remote ? 'vision_where_remote' : 'vision_where_local'),
       seconds: current.sampleIntervalSeconds || '–'
@@ -932,7 +984,7 @@
     ] : []);
     el.facts.hidden = !sample;
     el.sampleError.hidden = !(sample && sample.error);
-    setText(el.sampleError, sample && sample.error ? t('vision_sample_error', { error: sample.error }) : '');
+    setText(el.sampleError, sample && sample.error ? t('vision_sample_error', { error: modelError(sample.error) }) : '');
     var counts = current.counts || {};
     renderFacts(el.counts, 'counts', [
       ['vision_count_wouldSend', count(counts.wouldSend)], ['vision_count_queued', count(counts.queued)],
@@ -1031,7 +1083,7 @@
             row.label ? labelPill(row.label) : null
           ]),
           row.message ? h('p', { className: 'vision-audit-message', text: row.message }) : null,
-          row.detail || row.operatorAction ? h('p', { className: 'vision-muted', text: [row.operatorAction ? term('vision_draft_', row.operatorAction) : '', row.detail || ''].filter(Boolean).join(' · ') }) : null
+          detailText(row) || row.operatorAction ? h('p', { className: 'vision-muted', text: [row.operatorAction ? term('vision_draft_', row.operatorAction) : '', detailText(row)].filter(Boolean).join(' · ') }) : null
         ]),
         h('span', { className: 'vision-audit-meta', text: meta })
       ]);

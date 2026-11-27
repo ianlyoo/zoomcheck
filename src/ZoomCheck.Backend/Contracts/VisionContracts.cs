@@ -72,7 +72,8 @@ public sealed record VisionStatusResponse(
     IReadOnlyList<VisionPresetView> Presets,
     bool ApiKeyConfigured,
     bool ScreenCaptureSupported,
-    VisionPolicyView Policy);
+    VisionPolicyView Policy,
+    string? SettingsError);
 
 public sealed record VisionPreviewResponse(string ImageDataUrl, int Width, int Height, string Label);
 

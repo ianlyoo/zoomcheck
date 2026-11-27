@@ -30,7 +30,7 @@ public sealed class ImageFolderFrameSource : IFrameSource
 
         _maxBytes = maxBytes;
         _clock = clock;
-        Label = $"{Path.GetFullPath(folderPath)} · {_files.Length} images";
+        Label = Path.GetFullPath(folderPath);
     }
 
     public string Kind => "folder";

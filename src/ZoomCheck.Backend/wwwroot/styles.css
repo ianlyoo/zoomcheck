@@ -421,7 +421,7 @@ body:has(.alert-bar:not([hidden])) .dashboard { height: calc(100vh - 110px); }
 .rail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .rail-header > div { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .rail-header h2 { margin: 0; font-size: 15px; }
-.rail-header > span { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.rail-header > span { min-width: 0; color: var(--muted); font-size: 10px; line-height: 1.3; text-align: right; }
 .live-label { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 9px; font-weight: 750; }
 .count-badge { min-width: 22px; padding: 2px 6px; border-radius: 999px; color: var(--violet-ink); background: var(--violet-soft); text-align: center; font-size: 10px; font-weight: 800; }
 .activity-feed { min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; overscroll-behavior: contain; }
@@ -614,6 +614,10 @@ body:has(.alert-bar:not([hidden])) .dashboard { height: calc(100vh - 110px); }
 @media (max-width: 1480px) and (min-width: 1181px) {
   .topbar { grid-template-columns: max-content minmax(160px, 240px) minmax(0, 1fr) repeat(5, max-content); }
   .sync-clock { display: none; }
+}
+
+/* Label above state: the strip holds five items (with AI camera) on any desktop width. */
+@media (min-width: 761px) {
   .connection-item { display: grid; grid-template-columns: max-content max-content; gap: 2px 6px; }
   .connection-item .status-dot, .connection-item .switch { grid-row: 1 / span 2; }
   .connection-item strong { grid-column: 2; }
@@ -926,8 +930,9 @@ body { overflow: auto; }
   .vision-setup { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
   .vision-problems, .vision-actions { grid-column: 1 / -1; }
 }
+.vision-actions { position: sticky; bottom: 0; z-index: 1; padding: 10px 0 4px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
 @media (min-width: 1600px) {
-  .workspace:has(> .vision-panel:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px) minmax(440px, 500px); }
+  .workspace:has(> .vision-panel:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px) minmax(440px, 500px); }
   .vision-panel { grid-column: auto; height: var(--workspace-panel-height); }
 }
 @media (max-width: 760px) {

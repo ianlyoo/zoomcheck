@@ -59,7 +59,7 @@ public sealed class VisionSessionTests
         Assert.Equal(("윤태오", "would_send", "dryRun"), (decisions[1].Name, decisions[1].Detail, decisions[1].Mode));
         Assert.Equal(1, session.Dispatcher.Counts.WouldSend);
         Assert.Empty(_broadcast.Messages);
-        Assert.Contains("participants notified: confirmed", _audit.Rows[0].Detail);
+        Assert.StartsWith("notice=confirmed; remote_ack=", _audit.Rows[0].Detail);
         Assert.Equal(2, _audit.Rows.Count(row => row.Event == AuditEvents.Sample));
         Assert.All(_audit.Rows, row => Assert.Equal(VisionPrompts.Version, row.PromptVersion));
         Assert.Equal("camera_off", session.Participants.Single(p => p.Name == "윤태오").Label);
@@ -96,7 +96,7 @@ public sealed class VisionSessionTests
         Assert.Empty(session.Participants);
         var unmatched = _audit.Rows.Where(row => row.Rule == PolicyRules.Unmatched).ToArray();
         Assert.Equal(4, unmatched.Length);
-        Assert.Contains(unmatched, row => row.Detail == "name label read as \"iPad (2)\"");
+        Assert.Contains(unmatched, row => row.Name == "iPad (2)" && row.PersonId is null);
         Assert.All(unmatched, row => Assert.Null(row.PersonId));
     }
 
@@ -149,7 +149,7 @@ public sealed class VisionSessionTests
 
         Assert.Equal([AuditEvents.Paused, AuditEvents.Resumed, AuditEvents.ModeChanged, AuditEvents.SessionStopped],
             _audit.Rows.Select(row => row.Event).ToArray());
-        Assert.Equal(("live", "from dryRun"), (_audit.Rows[2].Mode, _audit.Rows[2].Detail));
+        Assert.Equal(("live", "from=dryRun"), (_audit.Rows[2].Mode, _audit.Rows[2].Detail));
     }
 
     [Fact]

@@ -30,6 +30,9 @@ internal sealed class MemoryAuditStore : IVisionAuditStore
 
     public Task<IReadOnlyList<VisionAuditEntry>> ListAsync(int limit, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<VisionAuditEntry>>(Rows.AsEnumerable().Reverse().Take(limit).ToArray());
+
+    public Task<int> PurgeOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
+        => Task.FromResult(Rows.RemoveAll(row => row.At < cutoff));
 }
 
 internal sealed class FakeBroadcast(bool available = true, string? failure = null) : IBroadcastSender

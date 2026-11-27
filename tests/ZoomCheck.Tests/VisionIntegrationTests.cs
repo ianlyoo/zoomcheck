@@ -50,6 +50,11 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
             File.WriteAllBytes(Path.Combine(_frames, $"frame-0{i}.png"), PngEncoder.EncodeBgra(320, 180, pixels, 320 * 4));
         }
 
+        (_app, _client) = await StartApp(new Dictionary<string, string?>());
+    }
+
+    private async Task<(WebApplication App, HttpClient Client)> StartApp(Dictionary<string, string?> extra)
+    {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(BackendApp).Assembly.GetName().Name,
@@ -58,7 +63,7 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
         });
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["Storage:DatabasePath"] = DatabasePath,
             ["Dashboard:OpenBrowserOnStart"] = "false",
@@ -66,15 +71,20 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
             ["ZoomRecovery:Enabled"] = "false",
             ["Update:Enabled"] = "false",
             ["Vision:Policy:JoinGraceSeconds"] = "0",
-        });
-        _app = BackendApp.Build(builder, services =>
+        };
+        foreach (var (key, value) in extra)
+        {
+            settings[key] = value;
+        }
+        builder.Configuration.AddInMemoryCollection(settings);
+        var app = BackendApp.Build(builder, services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IBroadcastSender>(_broadcast));
             services.Replace(ServiceDescriptor.Singleton(new VisionApiKeys(name => name == VisionApiKeys.ReaderVariable ? TestKey : null)));
         });
-        await _app.Services.GetRequiredService<SqliteAttendanceRepository>().InitializeAsync();
-        await _app.StartAsync();
-        _client = _app.GetTestClient();
+        await app.Services.GetRequiredService<SqliteAttendanceRepository>().InitializeAsync();
+        await app.StartAsync();
+        return (app, app.GetTestClient());
     }
 
     public async Task DisposeAsync()
@@ -164,7 +174,7 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
         var advisory = Assert.Single(audit, row => row.GetProperty("rule").GetString() == "advisory");
         Assert.Equal(("윤태오", "would_send", "camera_off"), (advisory.GetProperty("name").GetString(), advisory.GetProperty("detail").GetString(), advisory.GetProperty("label").GetString()));
         Assert.Contains(audit, row => row.GetProperty("event").GetString() == "session_started"
-            && row.GetProperty("detail").GetString()!.Contains("participants notified: confirmed"));
+            && row.GetProperty("detail").GetString()!.StartsWith("notice=confirmed;"));
         Assert.Contains(audit, row => row.GetProperty("rule").GetString() == "unmatched");
         Assert.Contains(audit, row => row.GetProperty("rule").GetString() == "debounce" && row.GetProperty("name").GetString() == "장보미");
 
@@ -297,6 +307,11 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
     {
         await UploadRoster();
         await Start(StartBody());
+        await The_audit_table_is_append_only_now();
+    }
+
+    private async Task The_audit_table_is_append_only_now()
+    {
         await using var connection = new SqliteConnection($"Data Source={DatabasePath};Pooling=False");
         await connection.OpenAsync();
         foreach (var sql in new[] { "UPDATE vision_audit SET detail = 'x'", "DELETE FROM vision_audit" })
@@ -306,6 +321,40 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
             var error = await Assert.ThrowsAsync<SqliteException>(() => command.ExecuteNonQueryAsync());
             Assert.Contains("append-only", error.Message);
         }
+    }
+
+    [Fact]
+    public async Task Retention_removes_only_rows_past_the_period_and_ordinary_deletes_stay_blocked()
+    {
+        await UploadRoster();
+        await Start(StartBody());
+        var store = _app.Services.GetRequiredService<ZoomCheck.Vision.Audit.IVisionAuditStore>();
+        var now = DateTimeOffset.UtcNow;
+        await store.AppendAsync(new ZoomCheck.Vision.Audit.VisionAuditEntry(now.AddDays(-31), "old", "m", "sample"));
+        await store.AppendAsync(new ZoomCheck.Vision.Audit.VisionAuditEntry(now.AddDays(-29), "recent", "m", "sample"));
+
+        Assert.Equal(1, await store.PurgeOlderThanAsync(now.AddDays(-30)));
+
+        var sessions = (await store.ListAsync(500)).Select(row => row.SessionId).ToArray();
+        Assert.DoesNotContain("old", sessions);
+        Assert.Contains("recent", sessions);
+        await The_audit_table_is_append_only_now();
+    }
+
+    [Fact]
+    public async Task Invalid_labels_are_reported_and_no_session_starts()
+    {
+        var (app, client) = await StartApp(new Dictionary<string, string?>
+        {
+            ["Vision:Labels:0:Id"] = "Camera Off",
+            ["Vision:Labels:0:Description"] = "tile is dark",
+        });
+        await using var _ = app;
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/vision/status");
+        Assert.Contains("Camera Off", status.GetProperty("settingsError").GetString());
+        var response = await client.PostAsJsonAsync("/api/vision/session", StartBody(), Json);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_settings", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     private sealed record StartRequest(
@@ -468,6 +517,48 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
         public async ValueTask DisposeAsync()
         {
             if (_app is not null) await _app.DisposeAsync();
+        }
+    }
+}
+
+public sealed class VisionSettingsFileTests : IDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("zoomcheck-vision-settings");
+
+    public void Dispose() => _dir.Delete(recursive: true);
+
+    [Fact]
+    public void Vision_json_holds_the_vision_section_and_binds_labels_and_policy()
+    {
+        var path = Path.Combine(_dir.FullName, ZoomCheck.Backend.Options.VisionSettingsFile.FileName);
+        File.WriteAllText(path, """
+            { "AuditRetentionDays": 7, "Policy": { "CooldownMinutes": 15 },
+              "Labels": [ { "Id": "camera_off", "Description": "dark tile", "Advisory": true,
+                            "PrivateTemplate": "{name}, please turn on your camera.", "BroadcastTemplate": "Please turn on your camera." } ] }
+            """);
+        var builder = new ConfigurationBuilder();
+        var status = ZoomCheck.Backend.Options.VisionSettingsFile.AddTo(builder, path);
+        var options = builder.Build().GetSection("Vision").Get<ZoomCheck.Backend.Options.VisionOptions>()!;
+
+        Assert.Equal((true, (string?)null), (status.Loaded, status.Problem));
+        Assert.Equal((7, 15), (options.AuditRetentionDays, options.Policy.CooldownMinutes));
+        Assert.Equal(["camera_off", "unreadable"], options.ResolveLabels().Select(label => label.Id).ToArray());
+    }
+
+    [Fact]
+    public void A_broken_or_missing_vision_json_is_reported_not_loaded()
+    {
+        var path = Path.Combine(_dir.FullName, "vision.json");
+        Assert.Equal((false, (string?)null), Status(path));
+        File.WriteAllText(path, "{ \"Policy\": ");
+        var (loaded, problem) = Status(path);
+        Assert.False(loaded);
+        Assert.StartsWith(path, problem);
+
+        static (bool, string?) Status(string file)
+        {
+            var status = ZoomCheck.Backend.Options.VisionSettingsFile.AddTo(new ConfigurationBuilder(), file);
+            return (status.Loaded, status.Problem);
         }
     }
 }

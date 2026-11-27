@@ -436,7 +436,7 @@ test('non-secret setup fields are remembered; consent, live confirmation and key
   tick(first.v.notice);
   tick(first.v.remoteAck);
   type(first.v.interval, '30');
-  assert.equal(first.v.keyStatus.textContent, 'API 키 없음.');
+  assert.equal(first.v.keyStatus.textContent, 'API 키 없음. 무료 모델이나 이 PC의 모델은 키 없이 쓸 수 있어요.');
   assert.ok(visibleText(first.v.keyLine).includes('ZOOMCHECK_Vision__ApiKey'));
   assert.equal(first.root.querySelectorAll('input').filter(input => input.getAttribute('type') === 'password').length, 0);
 
@@ -632,6 +632,46 @@ test('audit rows show time, event, name, label, rule, mode and message; unknown 
   assert.equal(h.v.auditIntro.textContent, '최근 기록 3건');
   h.v.btnAuditRefresh.click();
   h.take('GET', '/api/vision/audit?limit=100');
+});
+
+test('audit details from the backend are shown as sentences in the dashboard language', async () => {
+  const h = await booted(statusRunning());
+  h.v.strip.click();
+  h.v.tabs.find(tab => tab.getAttribute('data-view') === 'audit').click();
+  const row = (id, event, detail, extra) => Object.assign({ id, at: '2026-11-27T04:00:00Z', event, name: null, label: null, rule: null, mode: null, message: null, operatorAction: null, detail }, extra || {});
+  await h.respond(h.take('GET', '/api/vision/audit?limit=100'), {
+    items: [
+      row(7, 'operator_action', 'q-2', { operatorAction: 'sent' }),
+      row(6, 'decision', 'broadcast_failed: Zoom App is not connected'),
+      row(5, 'decision', 'queued'),
+      row(4, 'decision', 'streak=1'),
+      row(3, 'sample', 'error: reader returned HTTP 429'),
+      row(2, 'sample', 'tiles=12 matched=11 unmatched=1 unreadable=0 latency_ms=5773'),
+      row(1, 'session_started', 'notice=confirmed; remote_ack=yes; source_kind=screen; source=0,0 · 1920×1080; reader=opencode.ai mimo-v2.6-flash-free; classifier=opencode.ai jev-1.13-free; interval_s=20')
+    ]
+  });
+  const details = () => h.v.auditList.children.map(item => visibleText(item.querySelector('.vision-muted') || { textContent: '' }));
+  assert.deepEqual(details(), [
+    '보냄',
+    '보내기 실패: Zoom App is not connected',
+    '대기열에 넣음',
+    '연속 1번째',
+    '실패: 판독 모델 서버가 HTTP 429 오류를 돌려줬어요',
+    '타일 12 · 명단 일치 11 · 명단에 없음 1 · 판독 불가 0 · 5.8초',
+    '참가자 안내 확인함 · 외부 서버 전송 동의함 · 화면 영역 0,0 · 1920×1080 · 판독 opencode.ai mimo-v2.6-flash-free · 판정 opencode.ai jev-1.13-free · 20초마다'
+  ]);
+  h.setLang('en');
+  assert.equal(details()[5], 'Tiles 12 · matched 11 · not on roster 1 · unreadable 0 · 5.8 s');
+  assert.equal(details()[4], 'Failed: The reader model returned HTTP 429');
+});
+
+test('a settings problem is shown while off and start errors map to it', async () => {
+  const h = await booted(statusOff({ settingsError: 'C:\\Users\\me\\vision.json: unexpected end' }));
+  h.v.strip.click();
+  assert.equal(visibleText(h.v.settingsText), '설정 문제: C:\\Users\\me\\vision.json: unexpected end');
+  const fine = await booted(statusOff());
+  fine.v.strip.click();
+  assert.equal(fine.v.settingsText.hidden, true);
 });
 
 test('an unknown label id from the backend is rendered verbatim', async () => {

@@ -4,8 +4,9 @@ using Microsoft.Data.Sqlite;
 namespace ZoomCheck.Vision.Audit;
 
 /// <summary>
-/// Append-only audit table in the ZoomCheck database. Triggers reject UPDATE and DELETE, so
-/// the application cannot rewrite history; only removing the database file clears it.
+/// Append-only audit table in the ZoomCheck database. Triggers reject UPDATE and DELETE, so the
+/// application cannot rewrite history; the retention purge is the one path that removes rows,
+/// and only rows older than its cutoff.
 /// </summary>
 public sealed class SqliteVisionAuditStore : IVisionAuditStore
 {
@@ -83,6 +84,35 @@ public sealed class SqliteVisionAuditStore : IVisionAuditStore
         string? Text(int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
+    public async Task<int> PurgeOlderThanAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await Run("DROP TRIGGER vision_audit_no_delete;");
+        // Timestamps are stored as UTC round-trip text, so text order is time order.
+        var removed = await Run("DELETE FROM vision_audit WHERE at < $cutoff;", cutoff.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+        await Run(NoDeleteTrigger);
+        await transaction.CommitAsync(cancellationToken);
+        return removed;
+
+        async Task<int> Run(string sql, string? cutoffText = null)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = sql;
+            if (cutoffText is not null)
+            {
+                command.Parameters.AddWithValue("$cutoff", cutoffText);
+            }
+            return await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    private const string NoDeleteTrigger = """
+        CREATE TRIGGER IF NOT EXISTS vision_audit_no_delete BEFORE DELETE ON vision_audit
+        BEGIN SELECT RAISE(ABORT, 'vision_audit is append-only'); END;
+        """;
+
     private async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new SqliteConnection(_connectionString);
@@ -119,9 +149,7 @@ public sealed class SqliteVisionAuditStore : IVisionAuditStore
                     );
                     CREATE TRIGGER IF NOT EXISTS vision_audit_no_update BEFORE UPDATE ON vision_audit
                     BEGIN SELECT RAISE(ABORT, 'vision_audit is append-only'); END;
-                    CREATE TRIGGER IF NOT EXISTS vision_audit_no_delete BEFORE DELETE ON vision_audit
-                    BEGIN SELECT RAISE(ABORT, 'vision_audit is append-only'); END;
-                    """;
+                    """ + NoDeleteTrigger;
                 await command.ExecuteNonQueryAsync(cancellationToken);
                 _initialized = true;
             }

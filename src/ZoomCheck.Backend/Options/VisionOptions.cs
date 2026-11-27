@@ -26,6 +26,11 @@ public sealed class VisionOptions
 
     public PolicyOptions Policy { get; set; } = new();
 
+    /// <summary>Audit rows older than this many days are deleted at startup and once a day (1-3650).</summary>
+    public int AuditRetentionDays { get; set; } = 30;
+
+    public TimeSpan AuditRetention => TimeSpan.FromDays(Math.Clamp(AuditRetentionDays, 1, 3650));
+
     /// <summary>Empty means the shipped defaults (present, away, camera_off, unreadable).</summary>
     public List<VisionLabelOptions> Labels { get; set; } = new();
 
