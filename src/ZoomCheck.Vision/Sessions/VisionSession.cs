@@ -134,7 +134,7 @@ public sealed class VisionSession
         {
             await _audit.AppendAsync(new VisionAuditEntry(_clock.GetUtcNow(), Id, Settings.MeetingId, AuditEvents.OperatorAction,
                 PersonId: item.PersonId, Name: item.Name, Label: item.Label, Mode: "queue", Message: item.Message,
-                OperatorAction: status == QueueStatus.Sent ? "marked_sent" : "dismissed", Detail: item.Id), cancellationToken);
+                OperatorAction: item.Status, Detail: item.Id), cancellationToken);
         }
         return item;
     }

@@ -133,7 +133,7 @@ public sealed class VisionSessionTests
         var resolved = await session.ResolveQueueItemAsync(draft.Id, QueueStatus.Sent, default);
         Assert.Equal(QueueStatus.Sent, resolved!.Status);
         Assert.Null(await session.ResolveQueueItemAsync("q-999", QueueStatus.Dismissed, default));
-        Assert.Contains(_audit.Rows, row => row.Event == AuditEvents.OperatorAction && row.OperatorAction == "marked_sent" && row.Name == "장보미");
+        Assert.Contains(_audit.Rows, row => row.Event == AuditEvents.OperatorAction && row.OperatorAction == QueueStatus.Sent && row.Name == "장보미");
     }
 
     [Fact]

@@ -226,7 +226,7 @@ public sealed class VisionIntegrationTests : IAsyncLifetime
         Assert.Equal("sent", (await sent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
         using var missing = await _client.PostAsync("/api/vision/queue/q-404/dismiss", null);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Contains((await Audit()).EnumerateArray(), row => row.GetProperty("operatorAction").GetString() == "marked_sent");
+        Assert.Contains((await Audit()).EnumerateArray(), row => row.GetProperty("operatorAction").GetString() == "sent");
     }
 
     [Fact]
