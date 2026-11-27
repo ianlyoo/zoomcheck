@@ -72,9 +72,9 @@ The operator picks one preset in the panel and can edit every field. None is app
 [Environment]::SetEnvironmentVariable("ZOOMCHECK_Vision__ClassifierApiKey", "YOUR_CLASSIFIER_KEY", "User")
 ```
 
-Restart ZoomCheck after setting them. Free model tiers may log inputs or use them for training. Check the provider's terms; for real participants, prefer a provider under contract or a local model.
+Restart ZoomCheck after setting them. No key is needed for a model on this PC (`ollama-local`) or for the free OpenCode Zen models in `opencode-zen-jev`, which work anonymously within OpenCode's free usage limit; when that limit is reached, samples fail and every tile reads "can't tell" until it resets. Free model tiers may log inputs or use them for training. Check the provider's terms; for real participants, prefer a provider under contract or a local model.
 
-**Live check (2026-11-27):** the [synthetic gallery](#synthetic-gallery) ran end to end against real models, with Gemini 3.8 Flash (Google's OpenAI-compatible endpoint) reading the labels and `jev-1.13-free` classifying. All twelve labels were read and eleven matched the roster; the device tile "iPad (2)" correctly stayed unmatched. Reminders were drafted for the camera-off and away tiles after two consistent samples. The free reader tier returned HTTP 503 four times in two runs; each time every tile became "can't tell" and no reminder went out, as designed. Samples took 7–37 s, so keep the interval at 20 s or more on free tiers. This shows the request formats work; it is not an accuracy measurement.
+**Live check (2026-11-27):** the [synthetic gallery](#synthetic-gallery) ran end to end against real models, with Gemini 3.8 Flash (Google's OpenAI-compatible endpoint) reading the labels and `jev-1.13-free` classifying. All twelve labels were read and eleven matched the roster; the device tile "iPad (2)" correctly stayed unmatched. Reminders were drafted for the camera-off and away tiles after two consistent samples. The Gemini free tier (the reader) returned HTTP 503 four times in two runs; each time every tile became "can't tell" and no reminder went out, as designed. Samples took 7–37 s. A later recorded run used `gemini-3-flash-preview` after Gemini 3.8 Flash's free daily quota (20 requests) ran out, at 5–7 s per sample. Keep the interval at 20 s or more on free tiers. This shows the request formats work; it is not an accuracy measurement.
 
 ## Using it
 
@@ -84,46 +84,75 @@ Restart ZoomCheck after setting them. Free model tiers may log inputs or use the
    - **Screen region (Windows):** put Zoom in gallery view on the screen where ZoomCheck runs, enter the rectangle in screen pixels (x, y, width, height) or leave all four empty for the whole main screen, and press **Preview** to check it. The preview is shown once and not stored.
    - **Image folder:** PNG or JPEG files of 4 MB or less (export at 1280 px or less).
 4. Pick a preset or enter an endpoint. Confirm that participants were told. If a model host is not this PC, acknowledge that frames go to that host.
-5. Start in **dry-run** and watch the audit log. Switch to **queue** to get one draft per person with a copy button. Use **live** only after turning on its own confirmation, with the ZoomCheck Zoom App paired and `sendMessageToChat` enabled in its Marketplace configuration.
-6. **Pause** during breaks: no frames are captured while paused. **Stop** at the end.
+5. Start in **Dry run** and watch the **Log** tab. Switch to **Operator queue** to get one draft per person with a copy button. Use **Live broadcast** only after turning on its own confirmation, with the ZoomCheck Zoom App paired and `sendMessageToChat` enabled in its Marketplace configuration.
+6. **Pause** during breaks: no frames are captured while paused. **Turn off** at the end.
 
 Only tiles visible in the captured region are checked. With more participants than one gallery page shows, page through the gallery in Zoom yourself; ZoomCheck does not page Zoom for you.
 
+## Settings file
+
+Policy, states and the log's retention period live in **`%LOCALAPPDATA%\ZoomCheck\config\vision.json`**. Create the file if it does not exist. It holds only the vision settings, survives updates, and wins over environment variables. Restart ZoomCheck after editing it. If the file is not valid JSON or a state is invalid, the panel shows the problem and no session starts until it is fixed. API keys never go in this file.
+
+```json
+{
+  "AuditRetentionDays": 30,
+  "Policy": { "CooldownMinutes": 10, "MinConfidence": 0.7 }
+}
+```
+
 ## Policy
 
-| Rule | Default | Setting |
+| Rule | Default | Key in `vision.json` |
 |---|---|---|
-| A state must be seen in consecutive samples before any reminder | 2 samples | `Vision:Policy:DebounceSamples` |
-| Gap between reminders to one person for the same reason | 10 min | `Vision:Policy:CooldownMinutes` |
-| Reminders per person per session, then "needs a human" | 3 | `Vision:Policy:MaxPerParticipant` |
-| Reminders across everyone per rolling minute | 6 | `Vision:Policy:GlobalPerMinute` |
-| No reminder right after a person first appears | 120 s | `Vision:Policy:JoinGraceSeconds` |
-| Model probability below this counts as "can't tell" | 0.7 | `Vision:Policy:MinConfidence` |
-| Live mode: gap between two broadcasts for the same reason | 5 min | `Vision:Policy:BroadcastCooldownMinutes` |
+| A state must be seen in consecutive samples before any reminder | 2 samples | `Policy.DebounceSamples` |
+| Gap between reminders to one person for the same reason | 10 min | `Policy.CooldownMinutes` |
+| Reminders per person per session, then "needs a human" | 3 | `Policy.MaxPerParticipant` |
+| Reminders across everyone per rolling minute | 6 | `Policy.GlobalPerMinute` |
+| No reminder right after a person first appears | 120 s | `Policy.JoinGraceSeconds` |
+| Model probability below this counts as "can't tell" | 0.7 | `Policy.MinConfidence` |
+| Live broadcast: gap between two broadcasts for the same reason | 5 min | `Policy.BroadcastCooldownMinutes` |
+| Log rows older than this are deleted | 30 days | `AuditRetentionDays` |
 
 A model failure (timeout, HTTP error, malformed reply) marks everyone "can't tell" for that sample, which resets every streak, so a failure can never complete the two-sample rule. The sample interval is chosen per session (5–600 s, default 20 s).
 
 ## States and message templates
 
-The shipped states are `present`, `away`, `camera_off` and `unreadable`. Only `away` and `camera_off` can lead to a reminder. You can replace the set in `%LOCALAPPDATA%\ZoomCheck\config\appsettings.User.json` or `appsettings.json`. `unreadable` is always kept as the fallback. A broadcast template may not contain `{name}`; ZoomCheck refuses to start with one.
+The shipped states are `present`, `away`, `camera_off` and `unreadable`. Only `away` and `camera_off` can lead to a reminder. **The shipped reminders are in Korean:**
+
+| State | Draft for one person (Operator queue) | Meeting-wide message (Live broadcast) |
+|---|---|---|
+| `away` | {name}님, 지금 화면에 보이지 않아요. 수강 중이시면 화면 앞으로 와 주세요. | 화면에 보이지 않는 분은 출석 확인을 위해 화면 앞으로 와 주세요. |
+| `camera_off` | {name}님, 카메라가 꺼져 있어요. 출석 확인을 위해 카메라를 켜 주세요. | 카메라가 꺼져 있는 분은 출석 확인을 위해 카메라를 켜 주세요. |
+
+For another language, or other states, put a `Labels` list in `vision.json`. The list replaces the shipped set; `unreadable` is added automatically as the fallback. Each state has:
+
+- `Id`: lowercase letters, digits and `_`.
+- `Description`: what the model should see for this state. It is sent to the model.
+- `Advisory`: `true` if this state may lead to a reminder.
+- `PrivateTemplate`: the per-person draft; `{name}` becomes the roster name. Required when `Advisory` is `true`.
+- `BroadcastTemplate`: the meeting-wide message for Live broadcast. It goes to everyone, so it may not contain `{name}`. Leave it empty to never broadcast this state.
+
+English reminders, keeping the shipped descriptions:
 
 ```json
 {
-  "Vision": {
-    "Labels": [
-      { "Id": "present", "Description": "A person (head and shoulders or body) is visible in the video tile.", "Advisory": false },
-      { "Id": "camera_off", "Description": "No live video: the tile is a dark card showing only the participant's name, initials or a profile picture.",
-        "Advisory": true,
-        "PrivateTemplate": "{name}, your camera is off. Please turn it on for attendance.",
-        "BroadcastTemplate": "If your camera is off, please turn it on for attendance." }
-    ]
-  }
+  "Labels": [
+    { "Id": "present", "Description": "A person (head and shoulders or body) is visible in the video tile.", "Advisory": false },
+    { "Id": "away", "Description": "Live video with no person in it: only an empty chair, desk, wall or room is visible.",
+      "Advisory": true,
+      "PrivateTemplate": "{name}, we can't see you on screen. If you are attending, please come back in front of the camera.",
+      "BroadcastTemplate": "If you are not visible on screen, please come back in front of the camera for attendance." },
+    { "Id": "camera_off", "Description": "No live video: the tile is a dark card showing only the participant's name, initials or a profile picture.",
+      "Advisory": true,
+      "PrivateTemplate": "{name}, your camera is off. Please turn it on for attendance.",
+      "BroadcastTemplate": "If your camera is off, please turn it on for attendance." }
+  ]
 }
 ```
 
 ## Audit log
 
-Every session start (with the operator's confirmation that participants were told), mode change, pause, sample, decision and operator action is a row in the `vision_audit` table of `%LOCALAPPDATA%\ZoomCheck\data\zoomcheck.db`. Each row holds the time, session, meeting, person, state, probability, rule, mode, message text, operator action, model ID and prompt version. It holds no images and no keys. Database triggers reject `UPDATE` and `DELETE`, so the application cannot rewrite history. To clear the log, delete the database file.
+Every session start (with the operator's confirmation that participants were told), mode change, pause, sample, decision and operator action is a row in the `vision_audit` table of `%LOCALAPPDATA%\ZoomCheck\data\zoomcheck.db`. Each row holds the time, session, meeting, person, state, probability, rule, mode, message text, operator action, model ID and prompt version. It holds no images and no keys. Database triggers reject `UPDATE` and `DELETE`, so the application cannot rewrite history. The one exception is retention: rows older than `AuditRetentionDays` (default 30 days) are deleted automatically when ZoomCheck starts and once a day. Set it to the period you promise in your notice. The same database file holds rosters and attendance records, so do not delete the file to clear the vision log.
 
 ## Privacy and consent
 
@@ -137,13 +166,15 @@ Inferring emotions in education is prohibited in the EU by the AI Act, Article 5
 
 ### Notice template
 
-> 이번 교육은 출석 확인을 위해 카메라를 켜고 참여하셔야 합니다. 운영자는 ZoomCheck의 카메라 상태 확인 기능으로 갤러리 화면을 약 20초마다 확인합니다. 확인하는 것은 화면에 보이는 이름표와 '화면에 사람이 있는지, 카메라가 켜져 있는지'뿐이며, 얼굴 인식이나 표정·집중도 판단은 하지 않습니다. 화면 이미지는 판정 직후 지우고 저장하지 않습니다. 판정에는 외부 AI 서비스(〇〇)를 사용하며, 이미지가 해외 서버에서 처리될 수 있습니다. 판정 기록(시각, 이름, 상태)은 교육 종료 후 〇〇일 동안 보관합니다. 카메라가 꺼져 있거나 화면에 보이지 않으면 안내 메시지를 받을 수 있습니다. 문의: 〇〇〇
+Replace the blanks. If you change `AuditRetentionDays`, change the number of days to match.
 
-> This course requires your camera to be on for attendance. The organiser uses ZoomCheck's camera status check to look at the gallery about every 20 seconds. It reads only the name label and whether a person is in the frame and the camera is on. It does not recognise faces or judge expressions or attention. Images are deleted right after each check and never stored. The check uses an outside AI service (___), and images may be processed on servers abroad. Check records (time, name, state) are kept for ___ days after the course. If your camera is off or you are out of frame, you may receive a reminder. Contact: ___
+> 이번 교육은 출석 확인을 위해 카메라를 켜고 참여하셔야 합니다. 운영자는 ZoomCheck의 카메라 상태 확인 기능으로 갤러리 화면을 약 20초마다 확인합니다. 확인하는 것은 화면에 보이는 이름표와 '화면에 사람이 있는지, 카메라가 켜져 있는지'뿐이며, 얼굴 인식이나 표정·집중도 판단은 하지 않습니다. 화면 이미지는 판정 직후 지우고 저장하지 않습니다. 판정에는 외부 AI 서비스(〇〇)를 사용하며, 이미지가 해외 서버에서 처리될 수 있습니다. 판정 기록(시각, 이름, 상태)은 운영자 PC에만 저장되며 30일이 지나면 자동으로 지워집니다. 카메라가 꺼져 있거나 화면에 보이지 않으면 안내 메시지를 받을 수 있습니다. 문의: 〇〇〇
+
+> This course requires your camera to be on for attendance. The organiser uses ZoomCheck's camera status check to look at the gallery about every 20 seconds. It reads only the name label and whether a person is in the frame and the camera is on. It does not recognise faces or judge expressions or attention. Images are deleted right after each check and never stored. The check uses an outside AI service (___), and images may be processed on servers abroad. Check records (time, name, state) are stored only on the organiser's PC and deleted automatically after 30 days. If your camera is off or you are out of frame, you may receive a reminder. Contact: ___
 
 ## Synthetic gallery
 
-`/vision-gallery.html` on the local dashboard draws a Zoom-like gallery of twelve fake participants, with a "Synthetic demo — fake names" caption. `?frame=1` to `?frame=6` render a fixed scenario; without a parameter it plays through the frames. The same six frames are in `tests/fixtures/vision-gallery/` for folder-source demos. To try the whole flow with no real people, open the gallery, upload a roster with the same fake names, and point either source at it.
+`/vision-gallery.html` on the local dashboard draws a Zoom-like gallery of twelve fake participants, with a "Synthetic demo — fake names" caption: 김예린, 이도윤, 박수안, 최하람, 정민결, 강이든, 조서하, 윤태오, 장보미, 임재원, Alex Kim, and a device tile "iPad (2)" that should stay unmatched. `?frame=1` to `?frame=6` render a fixed scenario; without a parameter it plays through the frames. The same six frames are in `tests/fixtures/vision-gallery/` for folder-source demos. To try the whole flow with no real people, upload an Excel roster with the eleven names (one per row, in the name column your rosters use), then point the folder source at `tests/fixtures/vision-gallery/` or show the gallery full-screen and use the screen source.
 
 ## Limitations
 
@@ -156,5 +187,5 @@ Inferring emotions in education is prohibited in the EU by the AI Act, Article 5
 ## Tests
 
 - `tests/ZoomCheck.Vision.Tests`: reply parsing, policy (debounce, cooldown, caps, grace, pause, confidence, model failure), dispatch (dry-run, queue, live, broadcast cooldown and failure), model adapters against stub HTTP handlers, PNG encoding, folder and screen sources, key isolation, label validation, and sessions (frames zeroed, unmatched names, duplicate tiles, operator actions).
-- `tests/ZoomCheck.Tests/VisionIntegrationTests.cs`: the real backend with a stub OpenAI-compatible and System One server on a loopback port: off by default, consent checks, dry-run end to end with attendance tables byte-for-byte unchanged, the Jev path, the queue, model failure, live mode, pause, stop, preview, and the append-only table.
+- `tests/ZoomCheck.Tests/VisionIntegrationTests.cs`: the real backend with a stub OpenAI-compatible and System One server on a loopback port: off by default, consent checks, dry-run end to end with attendance tables byte-for-byte unchanged, the Jev path, the queue, model failure, live mode, pause, stop, preview, the append-only table and its retention purge, invalid settings refusing start, and `vision.json` loading.
 - `tests/vision-panel.test.cjs`: the dashboard panel.

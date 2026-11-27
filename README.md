@@ -58,7 +58,7 @@ ZoomCheck checks the runtime role and available APIs instead of assuming the co-
 
 End users install/approve ZoomCheck once. Per meeting they upload Excel, become host/co-host, create a six-digit code, and enter it in Apps → ZoomCheck. The code is single-use, expires after ten minutes, and is rendezvous-only—not an encryption key. Participant UUID, display name, and meeting role stay end-to-end encrypted and are stored only by the local Windows app. The existing direct HTTPS bridge (`ZOOMCHECK_ZoomApp__HomeUrl`) and Business Dashboard API remain available as fallback modes.
 
-The Zoom Apps SDK does not expose other participants' camera on/off state to this app, so ZoomCheck deliberately does not display an inferred per-participant video status.
+The Zoom Apps SDK does not expose other participants' camera on/off state to this app, so the attendance board does not show a per-participant video status. (The optional [vision module](docs/vision.md) is separate: it estimates visible camera states from the operator's own screen, never writes them to attendance, and labels them as AI estimates.)
 
 ## Use during a meeting
 
