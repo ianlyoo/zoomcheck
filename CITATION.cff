@@ -8,7 +8,7 @@ date-released: 2026-08-26
 license: MIT
 type: software
 authors:
-  - family-names: "Yoo"
+  - family-names: "Lyoo"
     given-names: "Ian"
     alias: "ianlyoo"
 repository-code: "https://github.com/ianlyoo/zoomcheck"

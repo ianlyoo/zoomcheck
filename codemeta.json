@@ -13,14 +13,14 @@
     {
       "@type": "Person",
       "givenName": "Ian",
-      "familyName": "Yoo",
+      "familyName": "Lyoo",
       "alternateName": "ianlyoo"
     }
   ],
   "provider": {
     "@type": "Person",
     "givenName": "Ian",
-    "familyName": "Yoo",
+    "familyName": "Lyoo",
     "alternateName": "ianlyoo"
   },
   "programmingLanguage": "C#",
