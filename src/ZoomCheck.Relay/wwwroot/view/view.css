@@ -111,3 +111,52 @@ footer{border-top:1px solid var(--line);font-size:13px}
  footer{padding-inline:12px;font-size:12px;flex-wrap:wrap;gap:4px}
 }
 @media(prefers-reduced-motion:no-preference){#filters button{transition:background-color .14s ease-out}}
+
+/* Roster and activity share the same search and person detail. */
+#modes{display:flex;gap:4px;align-self:stretch;margin-left:24px}
+#modes button{font-weight:650;padding:2px 16px 0;color:var(--muted);border-bottom:3px solid transparent}
+#modes [aria-pressed=true]{color:var(--blue);border-color:currentColor}
+[data-person]{cursor:pointer}
+.person{font-weight:700;padding:6px;margin:-6px;text-align:left;max-width:100%;color:var(--blue);text-underline-offset:3px}
+.person:hover,#feed button:hover b{text-decoration:underline}
+#activity-title small{font-weight:500;color:var(--muted);margin-left:8px}
+ol{margin:0;list-style:none;padding:0}
+#feed li,#history li+li{border-top:1px solid var(--line)}
+#feed button{display:grid;align-items:center;grid-template-columns:120px 132px 78px minmax(0,1fr) 30%;padding:12px 24px;gap:10px;width:100%;text-align:left;overflow-wrap:anywhere}
+#feed button:focus-visible{outline-offset:-2px}
+#feed button:hover,#close:hover{background:var(--wash)}
+#feed b{color:var(--blue)}
+#feed span,time,#person-group,dt,#history{color:var(--muted)}
+.Joined{color:var(--green)}
+.NameChanged{color:var(--blue)}
+.Duplicate{color:var(--purple)}
+dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(460px,94%);max-height:90dvh;padding:24px;overflow-wrap:anywhere}
+dialog::backdrop{background:rgb(7 19 40 / .45)}
+.detail-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+#close{display:grid;place-items:center;border-radius:8px;width:40px;height:40px;flex-shrink:0}
+#close svg{width:21px;height:21px}
+#person-group,#copied{font-size:14px}
+#person-name{font-size:25px;margin-top:2px}
+#presence{margin:2px 0 16px;font-weight:650}
+dl{border-block:1px solid var(--line);padding:18px 0;margin:0;display:grid;grid-template-columns:82px minmax(0,1fr);row-gap:14px}
+dd{margin:0;font-weight:600}
+dd .phone{color:var(--blue);max-width:100%;overflow-wrap:anywhere}
+#copied{color:var(--green);min-height:24px;padding-top:3px}
+dialog h3{font-size:16px;margin:0 0 4px}
+#history li{display:flex;gap:24px;padding:9px 0}
+@media(max-width:800px){
+ header .frame{flex-wrap:wrap;gap:0 8px}
+ header h1{display:none}
+ #modes{margin-left:auto;font-size:14px;gap:0;min-height:50px}
+ #modes button{padding:3px 7px 0}
+ #live{font-size:12px}
+ #activity-title{width:100%;padding:4px}
+ #feed button{grid-template-columns:74px 1fr auto;padding:10px 12px;gap:3px 8px;font-size:14px}
+ #feed time,#feed strong{grid-column:1}
+ #feed time{grid-row:2;font-size:13px}
+ #feed b{grid-area:1/2}
+ #feed span:nth-child(3){grid-area:1/3}
+ #feed span:last-child{grid-area:2/2/3/4;font-size:13px}
+ dialog{padding:18px}
+ dl{grid-template-columns:72px minmax(0,1fr)}
+}

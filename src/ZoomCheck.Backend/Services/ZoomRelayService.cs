@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
 using ZoomCheck.Backend.Contracts;
 using ZoomCheck.Backend.Options;
+using ZoomCheck.Core.Services;
 using ZoomCheck.Relay.Contracts;
 
 namespace ZoomCheck.Backend.Services;
@@ -95,28 +96,24 @@ public sealed partial class ZoomRelayService : IDisposable
         await _sessionGate.WaitAsync(cancellationToken);
         try
         {
-            RelaySession session;
-            long sequence;
-            lock (_gate)
-            {
-                session = RequireConnectedSession();
-                sequence = ++session.SendSequence;
-            }
-
-            var envelope = ZoomRelayCryptography.Encrypt(
-                new { requestedAt = _timeProvider.GetUtcNow() },
-                session.Keys!.DesktopToCompanion,
-                session.Id,
-                RelayDirection.DesktopToCompanion,
-                sequence,
-                "sync-request");
-            await _client.SendDesktopAsync(session.Id, session.Token, envelope, cancellationToken);
-            return sequence;
+            return await RequestSnapshotAsync(RequireConnectedSession(), cancellationToken);
         }
         finally
         {
             _sessionGate.Release();
         }
+    }
+
+    // All outbound commands, including a request for fresh sharing evidence, use the session gate.
+    private async Task<long> RequestSnapshotAsync(RelaySession session, CancellationToken ct)
+    {
+        var sequence = ++session.SendSequence;
+        session.LastSyncRequest = _timeProvider.GetUtcNow();
+        var envelope = ZoomRelayCryptography.Encrypt(
+            new { requestedAt = session.LastSyncRequest }, session.Keys!.DesktopToCompanion,
+            session.Id, RelayDirection.DesktopToCompanion, sequence, "sync-request");
+        await _client.SendDesktopAsync(session.Id, session.Token, envelope, ct);
+        return sequence;
     }
 
     public Task<ZoomRelayCommandResultPayload> RenameParticipantAsync(
@@ -287,6 +284,8 @@ public sealed partial class ZoomRelayService : IDisposable
                 return;
             }
             session.ExpiresAt = response.ExpiresAt;
+            if (response.ServerTime is { } serverTime)
+                session.RelayOffset = serverTime - _timeProvider.GetUtcNow();
             if (response.Connected && session.Keys is null && !string.IsNullOrWhiteSpace(response.PeerPublicKey))
             {
                 session.Keys = ZoomRelayCryptography.DeriveKeys(
@@ -314,7 +313,15 @@ public sealed partial class ZoomRelayService : IDisposable
                     // business payload is rejected. Otherwise one malformed/first-empty message can
                     // poison the queue and be replayed forever instead of waiting for a new snapshot.
                     session.LastReceivedSequence = envelope.Sequence;
+                    // A v0.8 companion can send a null UUID after a transient SDK failure.
+                    // Do not let that unverified list overwrite the last verified board.
+                    if (MissingOccurrence(session, payload.MeetingId, payload.MeetingUuid))
+                    {
+                        session.WaitingForOccurrence = true;
+                        continue;
+                    }
                     var result = await _bridge.IngestRelaySnapshotAsync(payload, cancellationToken);
+                    session.WaitingForOccurrence = false;
                     session.LastSeenAt = _timeProvider.GetUtcNow();
                     await CheckMeetingAsync(session, result.MeetingId, payload.MeetingUuid);
                     updated = true;
@@ -331,9 +338,11 @@ public sealed partial class ZoomRelayService : IDisposable
                         envelope, session.Keys.CompanionToDesktop, session.Id, RelayDirection.CompanionToDesktop);
                     session.LastReceivedSequence = envelope.Sequence;
                     var validated = _bridge.ValidateRelayHeartbeat(payload);
+                    if (MissingOccurrence(session, validated.MeetingId, payload.MeetingUuid)) continue;
                     await CheckMeetingAsync(session, validated.MeetingId, payload.MeetingUuid);
                     session.MeetingId = validated.MeetingId;
                     session.MeetingUuid = payload.MeetingUuid;
+                    if (payload.WaitingForOccurrence) session.WaitingForOccurrence = true;
                     session.Role = validated.Role;
                     session.SetSupportedApis(payload.SupportedApis);
                     session.LastSeenAt = _timeProvider.GetUtcNow();
@@ -361,19 +370,28 @@ public sealed partial class ZoomRelayService : IDisposable
                     if (envelope.MessageType == "companion-disconnect")
                     {
                         session.Share = null;
+                        session.MeetingUuid = null;
+                        session.MeetingId = null;
                         session.LastSeenAt = null;
                         session.LastSnapshotAt = null;
                     }
                 }
             }
-            if (updated && session.SettingsVersion == Volatile.Read(ref _settingsVersion))
-                await SendLatestAsync(session, cancellationToken);
+            if (session.SettingsVersion == Volatile.Read(ref _settingsVersion) && session.Share is not null)
+            {
+                if (updated) await SendLatestAsync(session, cancellationToken);
+                await RequestMissingSnapshotAsync(session, cancellationToken);
+            }
         }
         finally
         {
             _sessionGate.Release();
         }
     }
+
+    private static bool MissingOccurrence(RelaySession session, string? id, string? uuid)
+        => !string.IsNullOrWhiteSpace(session.MeetingUuid) && string.IsNullOrWhiteSpace(uuid)
+            && MeetingIdNormalizer.TryNormalize(id, out var normalized) && normalized == session.MeetingId;
 
     private RelaySession RequireConnectedSession()
     {
@@ -457,6 +475,9 @@ public sealed partial class ZoomRelayService : IDisposable
         public DateTimeOffset? ConnectedAt { get; set; }
         public DateTimeOffset? LastSeenAt { get; set; }
         public DateTimeOffset? LastSnapshotAt { get; set; }
+        public TimeSpan RelayOffset { get; set; }
+        public DateTimeOffset? LastSyncRequest { get; set; }
+        public bool WaitingForOccurrence { get; set; }
         public string? MeetingId { get; set; }
         public string? MeetingUuid { get; set; }
         public string? Role { get; set; }

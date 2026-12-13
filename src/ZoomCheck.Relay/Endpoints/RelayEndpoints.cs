@@ -71,15 +71,25 @@ public static class RelayEndpoints
     {
         var group = app.MapGroup($"/api/v1/sessions/{{sessionId}}/{segment}/messages");
 
-        group.MapGet("/", (
+        group.MapGet("/", async (
             string sessionId,
             [FromQuery] long? afterSequence,
+            [FromQuery] bool? wait,
             RelaySessionStore store,
-            HttpContext http) => ToResult(store.Poll(
-                sessionId,
-                participant,
-                ReadBearerToken(http),
-                afterSequence ?? 0)));
+            HttpContext http) =>
+        {
+            var token = ReadBearerToken(http);
+            var result = store.Poll(sessionId, participant, token, afterSequence ?? 0);
+            // Pace the companion from the relay when the host webview throttles timers.
+            // Existing clients and pending commands still receive an immediate response.
+            if (participant == RelayParticipant.Companion && wait == true &&
+                result.IsOk && result.Value!.Messages.Count == 0)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), http.RequestAborted);
+                result = store.Poll(sessionId, participant, token, afterSequence ?? 0);
+            }
+            return ToResult(result);
+        });
 
         group.MapPost("/", (
             string sessionId,

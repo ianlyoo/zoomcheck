@@ -468,9 +468,10 @@
   <dialog class="action-confirm" id="share-dialog" aria-labelledby="share-title" aria-describedby="share-notice">
     <h2 id="share-title" data-i18n="share_title">실시간 출석 공유</h2>
     <strong id="share-scope"></strong>
-    <p id="share-notice" data-i18n="share_notice">링크를 받은 사람은 누구나 이름, 번호, 그룹, 전화번호와 입퇴장 시각을 볼 수 있어요. 담당 직원에게만 보내 주세요.</p>
+    <p id="share-notice" data-i18n="share_notice">링크를 전달받은 사람도 명단 번호, 이름, 그룹, 전화번호, 이메일과 최근 활동을 볼 수 있어요. 담당 직원에게만 보내 주세요.</p>
     <p data-i18n="share_life">선택한 그룹만 공유하고 회의가 끝나면 자동으로 닫혀요.</p>
     <input id="share-link" data-i18n-aria="share_link" aria-label="읽기 전용 링크" type="text" autocomplete="off" spellcheck="false" readonly hidden>
+    <p id="share-received" hidden></p>
     <p id="share-info" role="status"></p>
     <div class="button-row">
       <button type="button" class="btn secondary" id="share-close" data-i18n="status_close" autofocus>닫기</button>

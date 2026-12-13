@@ -24,7 +24,11 @@ public sealed record RelayMessagesResponse(
     bool Connected,
     string? PeerPublicKey,
     DateTimeOffset ExpiresAt,
-    IReadOnlyList<RelayEnvelope> Messages);
+    IReadOnlyList<RelayEnvelope> Messages)
+{
+    // Optional so old desktop/relay pairs continue to exchange the same envelopes.
+    public DateTimeOffset? ServerTime { get; init; }
+}
 
 /// <summary>Acknowledgement for an accepted envelope.</summary>
 public sealed record RelayAcceptedResponse(long Sequence, DateTimeOffset ExpiresAt);

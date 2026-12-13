@@ -34,7 +34,7 @@ jobs:
           node-version: 22
 
       - name: Dashboard regression tests
-        run: node --test tests/dashboard-regressions.cjs tests/vision-panel.test.cjs tests/registration.test.cjs
+        run: node --test tests/dashboard-regressions.cjs tests/vision-panel.test.cjs tests/registration.test.cjs tests/share-continuity.test.cjs
 
       - name: Build
         run: dotnet build ZoomCheck.sln -c Release --no-restore

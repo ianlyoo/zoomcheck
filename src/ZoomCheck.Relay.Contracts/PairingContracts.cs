@@ -27,4 +27,7 @@ public sealed record RedeemPairingResponse(
     string CompanionToken,
     string DesktopPublicKey,
     string Salt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt)
+{
+    public DateTimeOffset? ServerTime { get; init; }
+}

@@ -38,7 +38,13 @@
 
   function $(id) { return document.getElementById(id); }
   function setText(node, value) { if (node) { node.textContent = value; } }
-  function nowLabel() { return new Date().toLocaleTimeString('ko-KR', { hour12: false }); }
+  // Capture and expiry must use the same clock even on a host with an inaccurate clock.
+  var clockOffset = 0;
+  function observeRelayTime(payload) {
+    var server = Date.parse(payload && payload.serverTime);
+    if (Number.isFinite(server)) { clockOffset = server - Date.now(); }
+  }
+  function nowLabel() { return new Date(Date.now() + clockOffset).toLocaleTimeString('ko-KR', { hour12: false }); }
 
   // ---------------------------------------------------------------- 인코딩
 
@@ -149,6 +155,7 @@
       })
       .then(function (payload) {
         // 릴레이 계약(RedeemPairingResponse): sessionId, companionToken, desktopPublicKey, salt.
+        observeRelayTime(payload);
         var sessionId = pick(payload, ['sessionId']);
         var token = pick(payload, ['companionToken']);
         var desktopKey = pick(payload, ['desktopPublicKey']);
@@ -193,6 +200,10 @@
     };
     if (options.keepalive) { request.keepalive = true; }
     if (options.body) { request.body = options.body; }
+    // One stalled upload must not block the ordered send queue indefinitely.
+    var controller = new AbortController();
+    request.signal = controller.signal;
+    var timeout = setTimeout(function () { controller.abort(); }, 6000);
     return fetch(window.location.origin + path, request).then(function (response) {
       if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 410) {
         throw new RedactedError('릴레이 세션이 만료되었습니다.', 'session');
@@ -201,15 +212,15 @@
       return response.status === 204 ? {} : response.json().catch(function () { return {}; });
     }, function () {
       throw new RedactedError('릴레이에 연결할 수 없습니다.', 'network');
-    });
+    }).finally(function () { clearTimeout(timeout); });
   }
 
   function sendMessage(messageType, plaintext) {
     // The relay rejects reordered sequences. Serialize encryption + upload so a later heartbeat
     // cannot overtake an earlier snapshot or rename result on the network.
+    var owner = session;
     var queued = sendChain.then(function () {
-      return sendMessageNow(messageType, plaintext);
-    }, function () {
+      if (owner !== session) { throw new RedactedError('연결이 변경됐어요.'); }
       return sendMessageNow(messageType, plaintext);
     });
     sendChain = queued.catch(function () { return null; });
@@ -306,30 +317,54 @@
       .then(function (result) { return result && result.meetingUUID; }).catch(function () { return null; });
   }
 
+  // Time out data acquisition only. A late SDK promise has no path to publish.
+  function readSnapshot() {
+    var timeout;
+    var bounded = new Promise(function (_, reject) {
+      timeout = setTimeout(function () {
+        reject(new RedactedError('Zoom의 응답이 늦어지고 있어요. 이 창을 열어 두면 자동으로 다시 확인해요.'));
+      }, 6000);
+    });
+    var read = Promise.resolve().then(function () {
+      return sdk.getMeetingParticipants();
+    }).then(function (result) {
+      return Promise.all([result, sdk.getMeetingContext(), meetingUuid()]);
+    });
+    return Promise.race([read, bounded]).finally(function () { clearTimeout(timeout); });
+  }
+
   function sendSnapshot(reason) {
     if (!session || !flags.sdkReady || flags.sending) { return Promise.resolve(false); }
     flags.sending = true;
+    session.lastAttempt = Date.now();
     setText(el.syncState, '전송 중');
 
     var before = session;
-    var capturedAt = new Date().toISOString();
-    return sdk.getMeetingParticipants().then(function (result) {
-      // getMeetingContext returns the recurring number. Only getMeetingUUID identifies this occurrence.
-      return Promise.all([result, sdk.getMeetingContext(), meetingUuid()]);
-    }).then(function (values) {
+    var capturedAt = new Date(Date.now() + clockOffset).toISOString();
+    return readSnapshot().then(function (values) {
       if (!before || before !== session || !flags.sdkReady) { return false; }
       var result = values[0], info = values[1], uuid = values[2] || (info && info.meetingUUID);
       var id = info && (info.meetingID || info.meetingId);
-      if (!id || String(id) !== String(zoom.meetingId) || (uuid && zoom.meetingUuid && uuid !== zoom.meetingUuid)) {
+      if ((id && String(id) !== String(zoom.meetingId)) || (uuid && zoom.meetingUuid && uuid !== zoom.meetingUuid)) {
         endMeeting();
         return false;
       }
+      // Missing evidence is neither a new meeting nor authority to reuse an old UUID.
+      // A client that never provided an occurrence can still run the local dashboard.
+      before.waitingForOccurrence = !id || Boolean(zoom.meetingUuid && !uuid);
+      if (before.waitingForOccurrence) {
+        throw new RedactedError('현재 회의를 확인하고 있어요. ZoomCheck 창을 열어 두세요.');
+      }
+      if (!result || !Array.isArray(result.participants)) {
+        throw new RedactedError('참가자 정보를 기다리고 있어요. ZoomCheck 창을 열어 두세요.');
+      }
       if (uuid) { zoom.meetingUuid = uuid; }
-      var participants = ((result && result.participants) || []).map(participantPayload).filter(function (item) {
+      var participants = result.participants.map(participantPayload).filter(function (item) {
         return item.participantUuid && item.screenName;
       });
       var snapshot = snapshotPlaintext(participants, uuid, capturedAt);
       return sendMessage(MSG_SNAPSHOT, snapshot).then(function () {
+        if (before !== session) { return false; }
         setText(el.participantCount, String(participants.length));
         setText(el.lastSent, nowLabel());
         setText(el.syncState, '완료');
@@ -337,13 +372,13 @@
         return true;
       });
     }).catch(function (error) {
+      if (before !== session) { return false; }
       setText(el.syncState, '실패');
       show(redact(error, '참가자 정보를 전송하지 못했습니다.'), 'bad');
       if (error instanceof RedactedError && error.kind === 'session') { teardown('릴레이 세션이 만료되었습니다. 다시 연결하세요.'); }
       return false;
-    }).then(function (result) {
-      flags.sending = false;
-      return result;
+    }).finally(function () {
+      if (before === session) { flags.sending = false; }
     });
   }
 
@@ -356,7 +391,8 @@
       meetingUuid: zoom.meetingUuid,
       role: zoom.role,
       supportedApis: zoom.supported,
-      sentAt: new Date().toISOString()
+      waitingForOccurrence: Boolean(session.waitingForOccurrence),
+      sentAt: new Date(Date.now() + clockOffset).toISOString()
     }).catch(function (error) {
       if (error instanceof RedactedError && error.kind === 'session') {
         teardown('릴레이 세션이 만료되었습니다. 다시 연결하세요.');
@@ -368,9 +404,18 @@
     if (!session || flags.polling) { return; }
     flags.polling = true;
     var current = session;
-    var path = '/api/v1/sessions/' + encodeURIComponent(current.id) + '/companion/messages?afterSequence=' + current.lastReceived;
+    var started = Date.now();
+    var paced = false;
+    var after = current.lastReceived;
+    var path = '/api/v1/sessions/' + encodeURIComponent(current.id) + '/companion/messages?wait=true&afterSequence=' + current.lastReceived;
 
     relayFetch(path, { method: 'GET' }).then(function (payload) {
+      if (current !== session) { return; }
+      observeRelayTime(payload);
+      paced = !!payload.serverTime && Date.now() - started >= HEARTBEAT_INTERVAL_MS - 100;
+      // A response can wake the host even when its interval timers have been throttled.
+      // Only a new SDK read can renew the staff link, never the poll itself.
+      if (Date.now() - current.lastAttempt >= SNAPSHOT_INTERVAL_MS) { sendSnapshot('주기 동기화'); }
       var items = (payload && payload.messages) || [];
       return items.reduce(function (chain, envelope) {
         return chain.then(function () {
@@ -381,7 +426,11 @@
       if (error instanceof RedactedError && error.kind === 'session') {
         teardown('릴레이 세션이 만료되었습니다. 다시 연결하세요.');
       }
-    }).then(function () { flags.polling = false; });
+    }).finally(function () {
+      if (session !== current) { return; }
+      flags.polling = false;
+      if ((paced || current.lastReceived > after) && flags.sdkReady) { poll(); }
+    });
   }
 
   function handleCommand(message) {
@@ -475,6 +524,7 @@
     timers.heartbeat = setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
     timers.snapshot = setInterval(function () { sendSnapshot('주기 동기화'); }, SNAPSHOT_INTERVAL_MS);
     timers.poll = setInterval(poll, HEARTBEAT_INTERVAL_MS);
+    poll();
   }
 
   function clearTimers() {
@@ -647,7 +697,13 @@
         try { sdk.onMeeting(function (event) { if (event && event.action === 'ended') { endMeeting(); } }); }
         catch (_) { /* Older clients still have pagehide and snapshot expiry. */ }
       }
-      window.addEventListener('pagehide', endMeeting);
+      function resume() { if (!document.hidden) { sendSnapshot('화면 복귀'); } }
+      document.addEventListener('visibilitychange', resume);
+      window.addEventListener('online', resume);
+      window.addEventListener('pagehide', function (event) {
+        if (!event.persisted) { endMeeting(); }
+      });
+      window.addEventListener('pageshow', function (event) { if (event.persisted) { resume(); } });
       flags.sdkReady = true;
       el.btnConnect.disabled = false;
       show('권한 확인 완료. Windows 앱의 페어링 코드를 입력하세요.', 'ok');
