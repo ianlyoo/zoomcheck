@@ -955,3 +955,15 @@ body { overflow: auto; }
 #share-dialog #share-info { font-size: 13px; color: var(--blue-dark); }
 #share-link { width: 100%; border: 1px solid var(--line-strong); border-radius: 6px; padding: 9px; background: var(--surface-subtle); color: var(--text); margin-bottom: 12px; }
 #share-dialog [hidden] { display: none; }
+
+.connection-cards + .detail-list { margin-top: 12px; }
+.registration { white-space: normal; overflow-wrap: anywhere; }
+.reg-bar, .reg-number { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.reg-bar h3 { margin: 0 auto 0 0; font-size: 14px; }
+.registration p { color: var(--neutral-ink); margin: 7px 0; line-height: 1.5; font-size: 13px; }
+.registration input[type=search] { width: 100%; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); background: var(--surface); font-size: 13px; }
+.registration .reg-exact { color: var(--green-ink); font-weight: 600; }
+.registration .reg-status { color: var(--amber-ink); font-weight: 600; }
+.registration .detail-list { margin-top: 7px; grid-template-columns: 28% minmax(0, 1fr); font-size: 13px; align-items: baseline; }
+.registration dl + dl { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.reg-number strong { font-size: 19px; font-variant-numeric: tabular-nums; user-select: all; }

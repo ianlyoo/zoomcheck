@@ -312,6 +312,7 @@
   }
   function resetMeetingSelection() {
     state.meetingGeneration += 1;
+    window.ZoomRegistration?.reset();
     state.meetingRequests.slice().forEach(finishMeetingRequest);
     state.selectedKey = null;
     state.lastSyncAt = null;
@@ -886,7 +887,12 @@
       state.zoomConfigured = business.configured !== undefined ? !!business.configured : !!payload.configured;
       state.zoomApiStatus = state.zoomConfigured ? 'configured' : 'unconfigured';
       state.zoomApiError = '';
+      var previousUuid = state.zoomApp && state.zoomApp.meetingUuid;
       state.zoomApp = payload.zoomApp || null;
+      if (previousUuid && previousUuid !== (state.zoomApp && state.zoomApp.meetingUuid)) {
+        window.ZoomRegistration?.reset();
+        if (state.selectedKey) { renderParticipants(); }
+      }
       state.recommendedMode = payload.recommendedMode ? normalizeMode(payload.recommendedMode) : null;
       if (state.zoomApp && (state.zoomApp.sessionActive || state.zoomApp.connected)) {
         state.pairing = null;
@@ -1446,7 +1452,7 @@
         sequenceText: '',
         sequenceNum: null,
         name: item.participantName,
-        email: matching[0] ? matching[0].email || '' : '',
+        email: matching.length === 1 ? matching[0].email || '' : '',
         phone: '',
         group: '',
         organization: '',
@@ -2318,7 +2324,11 @@
     matchBlock.appendChild(matchTitle);
     var dl = document.createElement('dl');
     dl.className = 'detail-list';
-    [
+    var fields = row.kind === 'unmatched' ? [
+      [t('reg_display'), row.name],
+      [t('detail_match'), confidenceInfo(row).label],
+      [t('reg_last'), formatDateTime(row.lastJoinedAt)]
+    ] : [
       [t('detail_roster_name'), row.name],
       [t('detail_group'), row.group || t('detail_none')],
       [t('detail_email'), row.email || t('detail_none')],
@@ -2327,12 +2337,17 @@
       [t('detail_last_join'), formatDateTime(row.lastJoinedAt)],
       [t('detail_last_leave'), formatDateTime(row.lastLeftAt)],
       [t('detail_join_count'), t('join_count', { count: row.joinCount })]
-    ].forEach(function (pair) {
+    ];
+    fields.forEach(function (pair) {
       var dt = document.createElement('dt'); dt.textContent = pair[0];
       var dd = document.createElement('dd'); dd.textContent = pair[1];
       dl.appendChild(dt); dl.appendChild(dd);
     });
-    matchBlock.appendChild(dl);
+    if (row.kind === 'unmatched') {
+      connectionBlock.appendChild(dl);
+      var occurrence = [scope.meetingId, scope.attendanceDate, state.zoomApp && state.zoomApp.meetingUuid];
+      window.ZoomRegistration?.render(matchBlock, row, JSON.stringify(occurrence), t, renderParticipants);
+    } else { matchBlock.appendChild(dl); }
     detail.appendChild(connectionBlock);
     detail.appendChild(matchBlock);
     td.appendChild(detail);
