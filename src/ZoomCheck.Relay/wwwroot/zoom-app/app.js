@@ -191,6 +191,7 @@
       cache: 'no-store',
       credentials: 'omit'
     };
+    if (options.keepalive) { request.keepalive = true; }
     if (options.body) { request.body = options.body; }
     return fetch(window.location.origin + path, request).then(function (response) {
       if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 410) {
@@ -231,6 +232,7 @@
     ).then(function (ciphertext) {
       return relayFetch('/api/v1/sessions/' + encodeURIComponent(current.id) + '/companion/messages', {
         method: 'POST',
+        keepalive: messageType === MSG_DISCONNECT,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           version: ENVELOPE_VERSION,
@@ -303,7 +305,17 @@
     flags.sending = true;
     setText(el.syncState, '전송 중');
 
-    return sdk.getMeetingParticipants().then(function (result) {
+    var before = session;
+    return sdk.getMeetingContext().then(function (info) {
+      var id = info && (info.meetingID || info.meetingId);
+      if (!id || String(id) !== String(zoom.meetingId) ||
+          (info.meetingUUID && zoom.meetingUuid && info.meetingUUID !== zoom.meetingUuid)) {
+        endMeeting();
+        throw new RedactedError('회의가 바뀌었습니다. 다시 연결하세요.', 'session');
+      }
+      return sdk.getMeetingParticipants();
+    }).then(function (result) {
+      if (!before || before !== session || !flags.sdkReady) { return false; }
       var participants = ((result && result.participants) || []).map(participantPayload).filter(function (item) {
         return item.participantUuid && item.screenName;
       });
@@ -504,6 +516,13 @@
     if (message) { show(message, 'bad'); }
   }
 
+  function endMeeting() {
+    if (!flags.sdkReady) { return; }
+    flags.sdkReady = false;
+    clearTimers();
+    if (session) { disconnect(); }
+  }
+
   function disconnect() {
     var closing = session
       ? sendMessage(MSG_DISCONNECT, { closedAt: new Date().toISOString() }).catch(function () { return null; })
@@ -566,7 +585,10 @@
     var stage = 'config';
     var context = { meeting: {}, uuid: {}, user: {} };
 
-    sdk.config({ version: '0.16', capabilities: CAPABILITIES }).then(function () {
+    // Apps without the optional event still use the existing capability list.
+    sdk.config({ version: '0.16', capabilities: CAPABILITIES.concat(['onMeeting']) }).catch(function () {
+      return sdk.config({ version: '0.16', capabilities: CAPABILITIES });
+    }).then(function () {
       stage = 'supported';
       return sdk.getSupportedJsApis();
     }).then(function (supported) {
@@ -607,6 +629,10 @@
         });
       }
 
+      if (zoom.supported.indexOf('onMeeting') >= 0 && typeof sdk.onMeeting === 'function') {
+        sdk.onMeeting(function (event) { if (event && event.action === 'ended') { endMeeting(); } });
+      }
+      window.addEventListener('pagehide', endMeeting);
       flags.sdkReady = true;
       el.btnConnect.disabled = false;
       show('권한 확인 완료. Windows 앱의 페어링 코드를 입력하세요.', 'ok');
@@ -646,7 +672,6 @@
     el.btnSync.addEventListener('click', function () { sendSnapshot('수동 요청'); });
     el.btnReconnect.addEventListener('click', reconnect);
     el.btnDisconnect.addEventListener('click', function () { disconnect(); });
-    window.addEventListener('pagehide', function () { clearTimers(); session = null; });
 
     initializeSdk();
   }

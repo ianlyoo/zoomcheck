@@ -9,6 +9,23 @@
   'use strict';
 
   var ko = {
+    share_button: "현황 공유",
+    share_on: "공유 중",
+    share_title: "실시간 출석 공유",
+    share_notice: "링크를 받은 사람은 누구나 이름, 번호, 그룹, 전화번호와 입퇴장 시각을 볼 수 있어요. 담당 직원에게만 보내 주세요.",
+    share_life: "선택한 그룹만 공유하고 회의가 끝나면 자동으로 닫혀요.",
+    share_start: "링크 만들고 복사",
+    share_stop: "공유 종료",
+    share_copy: "링크 복사",
+    share_link: "읽기 전용 링크",
+    share_error: "연결을 확인해 주세요. 공유 기능을 지원하는 릴레이가 필요해요.",
+    share_not_ready: "명단을 불러오고 현재 회의의 Zoom 앱을 연결해 주세요. 참가자 정보가 갱신되면 공유할 수 있어요.",
+    share_stopped: "공유가 끝났어요. 이전 링크는 열리지 않아요.",
+    share_expiring: "전송을 멈췄어요. 서버 응답이 없어 이전 링크는 최대 30초 뒤 닫혀요.",
+    share_copied: "링크를 복사했어요. 직원 채팅에 붙여 넣으세요.",
+    share_manual: "선택된 주소를 복사해 주세요.",
+    share_busy: "요청을 처리하고 있어요.",
+    share_all: "전체 그룹",
     // Topbar & Navigation
     app_title: 'ZoomCheck 회의 출석 대시보드',
     skip_to_search: '참가자 검색으로 이동',
@@ -792,6 +809,23 @@
   };
 
   var en = {
+    share_button: "Share live",
+    share_on: "Sharing",
+    share_title: "Live attendance link",
+    share_notice: "Anyone with the link can read names, numbers, groups, phone numbers and attendance times. Share only with staff.",
+    share_life: "Only the selected group is shared. Access ends when the meeting ends.",
+    share_start: "Create and copy link",
+    share_stop: "Stop sharing",
+    share_copy: "Copy link",
+    share_link: "Read-only link",
+    share_error: "Check the connection and relay version.",
+    share_not_ready: "Load the roster and connect the Zoom app for this meeting. Wait for fresh participant data.",
+    share_stopped: "Sharing ended. The old link has expired.",
+    share_expiring: "Updates stopped. The relay did not respond. The link expires within 30 seconds.",
+    share_copied: "Link copied. Paste it into the staff chat.",
+    share_manual: "Copy the selected link.",
+    share_busy: "Working…",
+    share_all: "All groups",
     // Topbar & Navigation
     app_title: 'ZoomCheck Meeting Attendance Dashboard',
     skip_to_search: 'Skip to participant search',
@@ -1575,6 +1609,23 @@
   };
 
   var es = {
+    share_button: "Compartir en vivo",
+    share_on: "Compartiendo",
+    share_title: "Enlace de asistencia en vivo",
+    share_notice: "Quien tenga el enlace verá nombres, números, grupos, teléfonos y horas de entrada y salida. Compártelo solo con el personal.",
+    share_life: "Solo se comparte el grupo elegido. El acceso caduca al finalizar la reunión.",
+    share_start: "Crear y copiar enlace",
+    share_stop: "Dejar de compartir",
+    share_copy: "Copiar enlace",
+    share_link: "Enlace de solo lectura",
+    share_error: "Comprueba la conexión y la versión del servidor.",
+    share_not_ready: "Carga la lista y conecta la app de Zoom para esta reunión. Espera la actualización.",
+    share_stopped: "El enlace anterior ha caducado.",
+    share_expiring: "El envío se detuvo. El enlace caducará en 30 segundos como máximo.",
+    share_copied: "Enlace copiado. Pégalo en el chat del equipo.",
+    share_manual: "Copia el enlace seleccionado.",
+    share_busy: "Procesando…",
+    share_all: "Todos los grupos",
     // Topbar & Navigation
     app_title: 'ZoomCheck Panel de Asistencia en Reuniones',
     skip_to_search: 'Ir al buscador de participantes',

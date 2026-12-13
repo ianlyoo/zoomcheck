@@ -56,6 +56,14 @@ public static class RelayEndpoints
         MapDirection(app, "desktop", RelayParticipant.Desktop);
         MapDirection(app, "companion", RelayParticipant.Companion);
 
+        var shares = app.MapGroup("/api/v1/sessions/{sessionId}/desktop/share");
+        shares.MapPut("/", (string sessionId, ShareWrite frame, RelaySessionStore store, HttpContext http)
+            => ToResult(store.WriteShare(sessionId, ReadBearerToken(http), frame)));
+        shares.MapDelete("/{generation}", (string sessionId, string generation, RelaySessionStore store, HttpContext http)
+            => ToResult(store.StopShare(sessionId, ReadBearerToken(http), generation)));
+        app.MapGet("/api/v1/view", (RelaySessionStore store, HttpContext http)
+            => ToResult(store.ReadShare(ReadBearerToken(http))));
+
         return app;
     }
 

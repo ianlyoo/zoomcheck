@@ -7,7 +7,7 @@ using ZoomCheck.Relay.Contracts;
 
 namespace ZoomCheck.Backend.Services;
 
-public sealed class ZoomRelayService : IDisposable
+public sealed partial class ZoomRelayService : IDisposable
 {
     private readonly object _gate = new();
     private readonly ZoomRelayClient _client;
@@ -66,6 +66,7 @@ public sealed class ZoomRelayService : IDisposable
 
                     var created = new RelaySession(
                         result.SessionId, result.DesktopToken, result.Salt, result.ExpiresAt, keyPair, settingsVersion);
+                    if (_session is not null) await RevokeAsync(_session);
                     ReplaceSession(created);
                     return new ZoomAppPairingCodeResponse(
                         code, result.ExpiresAt, _client.CompanionUrl()?.AbsoluteUri);
@@ -297,6 +298,7 @@ public sealed class ZoomRelayService : IDisposable
                 return;
             }
 
+            var updated = false;
             foreach (var envelope in response.Messages.OrderBy(item => item.Sequence))
             {
                 if (envelope.Sequence <= session.LastReceivedSequence)
@@ -314,6 +316,9 @@ public sealed class ZoomRelayService : IDisposable
                     session.LastReceivedSequence = envelope.Sequence;
                     var result = await _bridge.IngestRelaySnapshotAsync(payload, cancellationToken);
                     session.LastSeenAt = _timeProvider.GetUtcNow();
+                    await CheckMeetingAsync(session, result.MeetingId, payload.MeetingUuid);
+                    session.SnapshotReceivedAt = _timeProvider.GetUtcNow();
+                    updated = true;
                     session.MeetingId = result.MeetingId;
                     session.MeetingUuid = payload.MeetingUuid;
                     session.Role = NormalizeRole(payload.Role);
@@ -327,6 +332,7 @@ public sealed class ZoomRelayService : IDisposable
                         envelope, session.Keys.CompanionToDesktop, session.Id, RelayDirection.CompanionToDesktop);
                     session.LastReceivedSequence = envelope.Sequence;
                     var validated = _bridge.ValidateRelayHeartbeat(payload);
+                    await CheckMeetingAsync(session, validated.MeetingId, payload.MeetingUuid);
                     session.MeetingId = validated.MeetingId;
                     session.MeetingUuid = payload.MeetingUuid;
                     session.Role = validated.Role;
@@ -353,8 +359,17 @@ public sealed class ZoomRelayService : IDisposable
                     _ = ZoomRelayCryptography.Decrypt<System.Text.Json.JsonElement>(
                         envelope, session.Keys.CompanionToDesktop, session.Id, RelayDirection.CompanionToDesktop);
                     session.LastReceivedSequence = envelope.Sequence;
+                    if (envelope.MessageType == "companion-disconnect")
+                    {
+                        session.Share = null;
+                        session.SnapshotReceivedAt = default;
+                        session.LastSeenAt = null;
+                        session.LastSnapshotAt = null;
+                    }
                 }
             }
+            if (updated && session.SettingsVersion == Volatile.Read(ref _settingsVersion))
+                await SendLatestAsync(session, cancellationToken);
         }
         finally
         {
@@ -438,6 +453,8 @@ public sealed class ZoomRelayService : IDisposable
         public ECDiffieHellman KeyPair { get; }
         public long SettingsVersion { get; }
         public RelayKeys? Keys { get; set; }
+        public Publication? Share { get; set; }
+        public DateTimeOffset SnapshotReceivedAt { get; set; }
         public long LastReceivedSequence { get; set; }
         public long SendSequence { get; set; }
         public DateTimeOffset? ConnectedAt { get; set; }

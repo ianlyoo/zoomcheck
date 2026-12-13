@@ -173,6 +173,13 @@ public sealed class ZoomRelayClient
             envelope,
             cancellationToken);
 
+    public Task<ShareReceipt> WriteShareAsync(string id, string token, ShareWrite frame, CancellationToken ct)
+        => SendAsync<ShareReceipt>(HttpMethod.Put, $"api/v1/sessions/{Uri.EscapeDataString(id)}/desktop/share", token, frame, ct);
+
+    public Task<ShareReceipt> StopShareAsync(string id, string token, string generation, CancellationToken ct)
+        => SendAsync<ShareReceipt>(HttpMethod.Delete,
+            $"api/v1/sessions/{Uri.EscapeDataString(id)}/desktop/share/{Uri.EscapeDataString(generation)}", token, null, ct);
+
     private async Task<T> SendAsync<T>(
         HttpMethod method,
         string relativePath,

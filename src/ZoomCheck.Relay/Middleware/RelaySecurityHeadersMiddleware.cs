@@ -22,6 +22,13 @@ public sealed class RelaySecurityHeadersMiddleware
             "connect-src 'self'; " +
             "img-src 'self' data:; object-src 'none'; base-uri 'none'; " +
             "frame-ancestors https://zoom.us https://*.zoom.us";
+        if (context.Request.Path.StartsWithSegments("/view") || context.Request.Path.StartsWithSegments("/api/v1/view"))
+        {
+            headers["Referrer-Policy"] = "no-referrer";
+            headers["X-Robots-Tag"] = "noindex, nofollow, noarchive";
+            headers["Content-Security-Policy"] =
+                "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+        }
         return _next(context);
     }
 }

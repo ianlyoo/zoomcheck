@@ -948,3 +948,10 @@ body { overflow: auto; }
   .vision-audit-row { grid-template-columns: 60px minmax(0, 1fr); }
   .vision-audit-meta { grid-column: 2; text-align: left; padding-top: 0; }
 }
+
+#btn-share.share-on { background: var(--green-ink); color: var(--surface); border-color: transparent; }
+#share-scope { display: block; margin-bottom: 10px; overflow-wrap: anywhere; }
+#share-dialog p { margin-bottom: 12px; color: var(--text); }
+#share-dialog #share-info { font-size: 13px; color: var(--blue-dark); }
+#share-link { width: 100%; border: 1px solid var(--line-strong); border-radius: 6px; padding: 9px; background: var(--surface-subtle); color: var(--text); margin-bottom: 12px; }
+#share-dialog [hidden] { display: none; }

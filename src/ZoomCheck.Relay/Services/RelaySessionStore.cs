@@ -14,7 +14,7 @@ namespace ZoomCheck.Relay.Services;
 /// bookkeeping, which keeps contention negligible at the intended scale (hundreds of sessions,
 /// low-frequency polling) and removes whole classes of race conditions around single-use codes.
 /// </remarks>
-public sealed class RelaySessionStore
+public sealed partial class RelaySessionStore
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, RelaySession> _sessionsById = new(StringComparer.Ordinal);
@@ -188,6 +188,16 @@ public sealed class RelaySessionStore
                 return RelayResult<RelayAcceptedResponse>.Fail(RelayStatus.QueueFull, "queue_full");
             }
 
+            if (sender == RelayParticipant.Companion)
+            {
+                if (envelope.MessageType == "participant-snapshot")
+                    session.ShareUntil = now + ShareLifetime;
+                if (envelope.MessageType == "companion-disconnect")
+                {
+                    session.Share = null;
+                    session.ShareUntil = default;
+                }
+            }
             queue.Enqueue(envelope);
             session.SetLastSequence(sender, envelope.Sequence);
             session.ExpiresAt = now + _options.SessionIdleTimeout;
@@ -299,6 +309,7 @@ public sealed class RelaySessionStore
         List<string>? expiredSessionIds = null;
         foreach (var (id, session) in _sessionsById)
         {
+            if (session.Share is { } share && share.Until <= now) session.Share = null;
             if (session.ExpiresAt <= now)
             {
                 (expiredSessionIds ??= new List<string>()).Add(id);
