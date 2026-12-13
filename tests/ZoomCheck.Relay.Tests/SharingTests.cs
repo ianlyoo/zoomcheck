@@ -16,7 +16,7 @@ public class SharingTests
         var desktop = store.CreatePairing(new CreatePairingRequest("987654", RelayTestFixtures.PublicKey())).Value!;
         var host = store.RedeemPairing(new RedeemPairingRequest("987654", RelayTestFixtures.PublicKey())).Value!;
         var id = desktop.SessionId;
-        var frame = new ShareWrite(null, RelayTestFixtures.Nonce(), RelayTestFixtures.Ciphertext());
+        var frame = new ShareWrite(null, RelayTestFixtures.Nonce(), RelayTestFixtures.Ciphertext(), clock.GetUtcNow());
         Assert.False(store.WriteShare(id, desktop.DesktopToken, frame).IsOk);
         void Push(long n, string kind) => Assert.True(store.Publish(id, RelayParticipant.Companion, host.CompanionToken,
             RelayTestFixtures.Envelope(n, kind)).IsOk);
@@ -39,6 +39,9 @@ public class SharingTests
         Assert.False(store.ReadShare(read).IsOk);
         Push(3, "participant-snapshot");
         Assert.False(store.WriteShare(id, desktop.DesktopToken, next).IsOk);
+        // A fresh host message cannot make a delayed desktop frame current.
+        Assert.False(store.WriteShare(id, desktop.DesktopToken, frame).IsOk);
+        frame = frame with { CapturedAt = clock.GetUtcNow() };
         var reopened = store.WriteShare(id, desktop.DesktopToken, frame).Value!;
         Assert.False(store.ReadShare(read).IsOk);
         Assert.True(store.StopShare(id, desktop.DesktopToken, reopened.Id).IsOk);

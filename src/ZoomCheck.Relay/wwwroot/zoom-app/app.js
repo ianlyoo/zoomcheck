@@ -287,39 +287,49 @@
 
   // Windows 쪽에서 호스트/공동호스트와 필수 SDK API를 검증할 수 있도록
   // 회의·사용자 컨텍스트와 supportedApis를 함께 담는다.
-  function snapshotPlaintext(participants) {
+  function snapshotPlaintext(participants, uuid, capturedAt) {
     return {
       meetingId: zoom.meetingId,
-      meetingUuid: zoom.meetingUuid,
+      meetingUuid: uuid || null,
+      capturedAt: capturedAt,
       role: zoom.role,
       userId: zoom.userId,
       screenName: zoom.screenName,
       supportedApis: zoom.supported,
-      capturedAt: new Date().toISOString(),
       participants: participants
     };
   }
 
+  function meetingUuid() {
+    if (typeof sdk.getMeetingUUID !== 'function') { return Promise.resolve(null); }
+    return Promise.resolve().then(function () { return sdk.getMeetingUUID(); })
+      .then(function (result) { return result && result.meetingUUID; }).catch(function () { return null; });
+  }
+
   function sendSnapshot(reason) {
-    if (!session || flags.sending) { return Promise.resolve(false); }
+    if (!session || !flags.sdkReady || flags.sending) { return Promise.resolve(false); }
     flags.sending = true;
     setText(el.syncState, '전송 중');
 
     var before = session;
-    return sdk.getMeetingContext().then(function (info) {
-      var id = info && (info.meetingID || info.meetingId);
-      if (!id || String(id) !== String(zoom.meetingId) ||
-          (info.meetingUUID && zoom.meetingUuid && info.meetingUUID !== zoom.meetingUuid)) {
-        endMeeting();
-        throw new RedactedError('회의가 바뀌었습니다. 다시 연결하세요.', 'session');
-      }
-      return sdk.getMeetingParticipants();
-    }).then(function (result) {
+    var capturedAt = new Date().toISOString();
+    return sdk.getMeetingParticipants().then(function (result) {
+      // getMeetingContext returns the recurring number. Only getMeetingUUID identifies this occurrence.
+      return Promise.all([result, sdk.getMeetingContext(), meetingUuid()]);
+    }).then(function (values) {
       if (!before || before !== session || !flags.sdkReady) { return false; }
+      var result = values[0], info = values[1], uuid = values[2] || (info && info.meetingUUID);
+      var id = info && (info.meetingID || info.meetingId);
+      if (!id || String(id) !== String(zoom.meetingId) || (uuid && zoom.meetingUuid && uuid !== zoom.meetingUuid)) {
+        endMeeting();
+        return false;
+      }
+      if (uuid) { zoom.meetingUuid = uuid; }
       var participants = ((result && result.participants) || []).map(participantPayload).filter(function (item) {
         return item.participantUuid && item.screenName;
       });
-      return sendMessage(MSG_SNAPSHOT, snapshotPlaintext(participants)).then(function () {
+      var snapshot = snapshotPlaintext(participants, uuid, capturedAt);
+      return sendMessage(MSG_SNAPSHOT, snapshot).then(function () {
         setText(el.participantCount, String(participants.length));
         setText(el.lastSent, nowLabel());
         setText(el.syncState, '완료');
@@ -586,7 +596,11 @@
     var context = { meeting: {}, uuid: {}, user: {} };
 
     // Apps without the optional event still use the existing capability list.
-    sdk.config({ version: '0.16', capabilities: CAPABILITIES.concat(['onMeeting']) }).catch(function () {
+    var listenForEnd = true;
+    Promise.resolve().then(function () {
+      return sdk.config({ version: '0.16', capabilities: CAPABILITIES.concat(['onMeeting']) });
+    }).catch(function () {
+      listenForEnd = false;
       return sdk.config({ version: '0.16', capabilities: CAPABILITIES });
     }).then(function () {
       stage = 'supported';
@@ -597,16 +611,16 @@
       return sdk.getMeetingContext();
     }).then(function (meeting) {
       context.meeting = meeting || {};
-      return sdk.getMeetingUUID().catch(function () { return {}; });
+      return meetingUuid();
     }).then(function (uuid) {
-      context.uuid = uuid || {};
+      context.uuid = uuid;
       stage = 'user';
       return sdk.getUserContext();
     }).then(function (user) {
       context.user = user || {};
       stage = 'validation';
       zoom.meetingId = context.meeting.meetingID || context.meeting.meetingId || null;
-      zoom.meetingUuid = context.uuid.meetingUUID || context.meeting.meetingUUID || null;
+      zoom.meetingUuid = context.uuid || context.meeting.meetingUUID || null;
       zoom.role = context.user.role;
       zoom.userId = context.user.participantUUID || context.user.participantId || null;
       zoom.screenName = context.user.screenName || null;
@@ -629,8 +643,9 @@
         });
       }
 
-      if (zoom.supported.indexOf('onMeeting') >= 0 && typeof sdk.onMeeting === 'function') {
-        sdk.onMeeting(function (event) { if (event && event.action === 'ended') { endMeeting(); } });
+      if (listenForEnd && zoom.supported.indexOf('onMeeting') >= 0 && typeof sdk.onMeeting === 'function') {
+        try { sdk.onMeeting(function (event) { if (event && event.action === 'ended') { endMeeting(); } }); }
+        catch (_) { /* Older clients still have pagehide and snapshot expiry. */ }
       }
       window.addEventListener('pagehide', endMeeting);
       flags.sdkReady = true;

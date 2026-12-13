@@ -36,7 +36,7 @@
       }
       const response = await fetch('/api/sharing', options);
       if (!response.ok) {
-        info.textContent = t(response.status === 409 || response.status === 400 ? 'share_not_ready' : 'share_error');
+        info.textContent = t(response.status === 501 ? 'share_upgrade' : response.status === 409 || response.status === 400 ? 'share_not_ready' : 'share_error');
         return;
       }
       const data = await response.json();

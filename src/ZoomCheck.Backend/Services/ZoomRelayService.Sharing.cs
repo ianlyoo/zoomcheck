@@ -44,7 +44,8 @@ public sealed partial class ZoomRelayService
             var now = _timeProvider.GetUtcNow();
             if (_session is not { Keys: not null } session || session.MeetingId != meetingId
                 || session.SettingsVersion != Volatile.Read(ref _settingsVersion)
-                || session.SnapshotReceivedAt <= now.AddSeconds(-25) || session.ExpiresAt <= now)
+                || string.IsNullOrWhiteSpace(session.MeetingUuid) || session.LastSnapshotAt is null
+                || session.LastSnapshotAt <= now.AddSeconds(-25) || session.ExpiresAt <= now)
                 return null;
             if (session.Share is { } prior && prior.Until > now)
                 return prior.Group == group ? prior.Status : null;
@@ -85,7 +86,7 @@ public sealed partial class ZoomRelayService
     private async Task CheckMeetingAsync(RelaySession session, string? id, string? uuid)
     {
         if (session.MeetingId == id && session.MeetingUuid == uuid) return;
-        session.SnapshotReceivedAt = default;
+        session.LastSnapshotAt = null;
         await RevokeAsync(session);
     }
 
@@ -98,7 +99,9 @@ public sealed partial class ZoomRelayService
 
     private async Task<bool> SendShareAsync(RelaySession session, Publication share, CancellationToken ct)
     {
-        if (session.MeetingId != share.MeetingId || session.MeetingUuid != share.Uuid) return false;
+        if (session.MeetingId != share.MeetingId || session.MeetingUuid != share.Uuid ||
+            session.LastSnapshotAt is not { } captured || captured <= _timeProvider.GetUtcNow().AddSeconds(-30))
+            return false;
         var board = await share.Attendance.BuildBoardAsync(share.MeetingId, ct);
         var roster = await share.Attendance.GetRosterAsync(ct);
         var phones = roster.ToDictionary(p => p.Id, p => p.Phone);
@@ -126,7 +129,7 @@ public sealed partial class ZoomRelayService
         CryptographicOperations.ZeroMemory(data);
         var sent = _timeProvider.GetUtcNow();
         var response = await _client.WriteShareAsync(session.Id, session.Token,
-            new(share.Id, Convert.ToBase64String(nonce), Convert.ToBase64String(encrypted)), ct);
+            new(share.Id, Convert.ToBase64String(nonce), Convert.ToBase64String(encrypted), captured), ct);
         share.Until = sent.AddMilliseconds(response.RemainingMs);
         if (share.Id is null)
         {

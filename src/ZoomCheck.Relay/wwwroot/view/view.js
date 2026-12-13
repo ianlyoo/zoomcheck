@@ -5,13 +5,16 @@
   const label = { Present: '참석', Left: '퇴장', NotJoined: '미입장' };
   const accepts = {
     absent: p => p.state !== 'Present', present: p => p.state === 'Present',
-    all: () => true, duplicate: p => p.connections > 1
+    left: p => p.state === 'Left', all: () => true, duplicate: p => p.connections > 1
   };
   const clock = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'
   });
   const time = value => value ? clock.format(new Date(value)) : '–';
   const digits = value => String(value || '').replace(/\D/g, '');
+  const formatPhone = value => String(value || '')
+    .replace(/^82(1[016789]\d{7,8})$/, '+82-$1')
+    .replace(/^(0(?:1[016789]|2|[3-6]\d)|070|\+82-1[016789])(\d{3,4})(\d{4})$/, '$1-$2-$3');
   const searchKey = value => String(value || '').toLowerCase().replace(/\s/g, '');
   const collator = new Intl.Collator('ko', { numeric: true });
   let people = [], filter = 'absent', lastNonce, lastRows, deadline, timer, feedback, version = 0;
@@ -29,6 +32,7 @@
     const result = people.filter(p => accepts[key](p) && (!term ||
       [p.number, p.name, p.group].some(v => searchKey(v).includes(term)) ||
       (tel && /^[+()\d.-]+$/.test(term) && digits(p.phone).includes(tel))));
+    if (key === 'absent') result.sort((a,b) => Number(accepts.left(a)) - Number(accepts.left(b)));
     const rows = JSON.stringify(result);
     if (lastRows !== rows) {
       lastRows = rows;
@@ -61,7 +65,7 @@
           button.className = 'phone';
           button.dataset.row = JSON.stringify([person.number, person.name]);
           button.setAttribute('aria-label', person.name + ' 전화번호 복사 ' + person.phone);
-          button.textContent = person.phone.replace(/^(01[016789])([0-9]{3,4})([0-9]{4})$/, '$1-$2-$3');
+          button.textContent = formatPhone(person.phone);
           button.append($('copy-icon').content.cloneNode(true));
           phone.replaceChildren(button);
           if (button.dataset.row === keep) restore = button;
@@ -77,7 +81,7 @@
     $('empty').hidden = result.length > 0;
     $('empty').textContent = term ? '검색 결과가 없어요. 다른 이름이나 번호로 찾아보세요.' :
       !people.length ? '표시할 명단이 없어요.' : key === 'absent' ? '모두 참석했어요.' :
-      key === 'duplicate' ? '중복 접속이 없어요.' : '현재 참석한 분이 없어요.';
+      key === 'left' ? '퇴장한 분이 없어요.' : key === 'duplicate' ? '중복 접속이 없어요.' : '현재 참석한 분이 없어요.';
     $('count').textContent = term ? '전체에서 ' + result.length + '명 검색' :
       result.length + '명 표시' + (key === 'absent' ? ' · 미입장과 퇴장 포함' : '');
   }
@@ -152,7 +156,7 @@
     const key = await crypto.subtle.importKey('raw', bytes(parts[2]), 'AES-GCM', false, ['decrypt']);
     async function poll() {
       if (current !== version) return;
-      const started = performance.now();
+      const started = Date.now();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 6000);
       try {
@@ -163,8 +167,8 @@
         if (!res.ok) throw new Error();
         const frame = await res.json();
         if (current !== version) return;
+        let value;
         if (frame.nonce !== lastNonce) {
-          let value;
           try {
             const data = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(frame.nonce)}, key, bytes(frame.ciphertext));
             value = JSON.parse(new TextDecoder().decode(data));
@@ -173,10 +177,10 @@
             return;
           }
           if (current !== version) return;
-          show(value, frame.nonce);
         }
-        const remaining = Math.min(frame.remainingMs, 30000) - (performance.now() - started);
+        const remaining = Math.min(frame.remainingMs, 30000) - Math.max(0, Date.now() - started);
         if (!(remaining > 0)) return stop();
+        if (value) show(value, frame.nonce);
         clearTimeout(deadline);
         deadline = setTimeout(stop, remaining);
       } catch {
@@ -193,6 +197,8 @@
     hide('공유 링크를 확인하고 있어요', '', '연결 중');
   }
   document.addEventListener('visibilitychange', () => document.hidden ? suspend() : start());
+  window.addEventListener('offline', suspend);
+  window.addEventListener('online', start);
   window.addEventListener('pagehide', suspend);
   window.addEventListener('pageshow', start);
   window.addEventListener('hashchange', () => { suspend(); start(); });

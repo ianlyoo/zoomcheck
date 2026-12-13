@@ -317,13 +317,12 @@ public sealed partial class ZoomRelayService : IDisposable
                     var result = await _bridge.IngestRelaySnapshotAsync(payload, cancellationToken);
                     session.LastSeenAt = _timeProvider.GetUtcNow();
                     await CheckMeetingAsync(session, result.MeetingId, payload.MeetingUuid);
-                    session.SnapshotReceivedAt = _timeProvider.GetUtcNow();
                     updated = true;
                     session.MeetingId = result.MeetingId;
                     session.MeetingUuid = payload.MeetingUuid;
                     session.Role = NormalizeRole(payload.Role);
                     session.SetSupportedApis(payload.SupportedApis);
-                    session.LastSnapshotAt = payload.CapturedAt ?? _timeProvider.GetUtcNow();
+                    session.LastSnapshotAt = payload.CapturedAt;
                     session.ActiveParticipants = result.PresentCount;
                 }
                 else if (string.Equals(envelope.MessageType, "heartbeat", StringComparison.Ordinal))
@@ -362,7 +361,6 @@ public sealed partial class ZoomRelayService : IDisposable
                     if (envelope.MessageType == "companion-disconnect")
                     {
                         session.Share = null;
-                        session.SnapshotReceivedAt = default;
                         session.LastSeenAt = null;
                         session.LastSnapshotAt = null;
                     }
@@ -454,7 +452,6 @@ public sealed partial class ZoomRelayService : IDisposable
         public long SettingsVersion { get; }
         public RelayKeys? Keys { get; set; }
         public Publication? Share { get; set; }
-        public DateTimeOffset SnapshotReceivedAt { get; set; }
         public long LastReceivedSequence { get; set; }
         public long SendSequence { get; set; }
         public DateTimeOffset? ConnectedAt { get; set; }

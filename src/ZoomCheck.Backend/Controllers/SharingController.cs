@@ -30,6 +30,10 @@ public sealed class SharingController(ZoomRelayService relay, AttendanceApplicat
             var share = await relay.StartSharingAsync(attendance, id, request.Group?.Trim() ?? "", ct);
             return share is null ? Conflict() : Ok(new { share });
         }
+        catch (ZoomRelayException ex) when (ex.SharingUnavailable)
+        {
+            return StatusCode(StatusCodes.Status501NotImplemented);
+        }
         catch (Exception ex) when (ex is ZoomRelayException or HttpRequestException or OperationCanceledException or JsonException)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable);

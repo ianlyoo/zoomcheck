@@ -20,16 +20,18 @@ public sealed partial class RelaySessionStore
             var auth = Authenticate(id, RelayParticipant.Desktop, token, now);
             if (!auth.IsOk) return RelayResult<ShareReceipt>.Fail(auth.Status, auth.Reason);
             var session = auth.Value!;
-            if (!session.Connected || session.ShareUntil <= now)
+            if (!session.Connected || session.ShareUntil <= now ||
+                frame.CapturedAt <= now - ShareLifetime || frame.CapturedAt > now + ShareLifetime)
                 return RelayResult<ShareReceipt>.Fail(RelayStatus.PeerAbsent, "missing_snapshot");
             var previous = session.Share;
             if (frame.Id is not null && (previous is null || frame.Id != previous.Id))
                 return RelayResult<ShareReceipt>.Fail(RelayStatus.NotFound, "share_ended");
 
             string? reader = frame.Id is null ? RelaySecrets.CreateToken() : null;
+            var expires = frame.CapturedAt + ShareLifetime;
             var next = new SharedFrame(frame.Id ?? RelaySecrets.CreateSessionId(),
                 reader is null ? previous!.ReaderHash : RelaySecrets.HashToken(reader),
-                frame.Nonce, frame.Ciphertext, session.ShareUntil);
+                frame.Nonce, frame.Ciphertext, expires < session.ShareUntil ? expires : session.ShareUntil);
             session.Share = next;
             return RelayResult<ShareReceipt>.Ok(new(next.Id, reader, (int)(next.Until - now).TotalMilliseconds));
         }
