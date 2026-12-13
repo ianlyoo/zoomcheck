@@ -15,7 +15,7 @@
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
-    [string]$Version = "0.8.0",
+    [string]$Version = "0.8.1",
     [string]$RelayBaseUrl = "",
     [switch]$SkipInstaller
 )

@@ -249,7 +249,7 @@ jobs:
           [IO.File]::WriteAllText("${{ env.CHECKSUM_PATH }}", $checksumLines + "`n", [Text.Encoding]::ASCII)
           Write-Host "Applied signed installer (Subject: $($sig.SignerCertificate.Subject)) and refreshed ${{ env.CHECKSUM_PATH }}."
 
-      - name: Check upgrade from v0.7.0
+      - name: Check upgrade from v0.8.0
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag == '' }}
         shell: pwsh
         run: ./deploy/windows/test-upgrade.ps1 -Installer $env:INSTALLER_PATH -Version '${{ steps.version.outputs.package_version }}'

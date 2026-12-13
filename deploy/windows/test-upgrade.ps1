@@ -7,10 +7,10 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or (Test-Path "$env:LOCALAPPDAT
 $env:ZOOMCHECK_Update__Enabled = 'false'
 $env:ZOOMCHECK_Dashboard__OpenBrowserOnStart = 'false'
 $root = 'http://127.0.0.1:5078'
-$old = Join-Path $env:RUNNER_TEMP 'ZoomCheck-0.7.0.exe'
-Invoke-WebRequest 'https://github.com/ianlyoo/zoomcheck/releases/download/v0.7.0/ZoomCheck-Setup-x64.exe' -OutFile $old
-if ((Get-FileHash $old).Hash -ne '5a407a3499b49c448790170c9675ace23e9b09de661370c96e30be82d9193093') {
-    throw 'Unexpected v0.7.0 installer hash.'
+$old = Join-Path $env:RUNNER_TEMP 'ZoomCheck-0.8.0.exe'
+Invoke-WebRequest 'https://github.com/ianlyoo/zoomcheck/releases/download/v0.8.0/ZoomCheck-Setup-x64.exe' -OutFile $old
+if ((Get-FileHash $old).Hash -ne '47d604044773aa395ea43c4c46775d5fb2f489215a13b6e055605d1d16039a3e') {
+    throw 'Unexpected v0.8.0 installer hash.'
 }
 function Install-ZoomCheck([string]$Path, [string]$Expected) {
     $setup = Start-Process -FilePath $Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
@@ -27,7 +27,7 @@ function Install-ZoomCheck([string]$Path, [string]$Expected) {
     Write-Host "Installer launched version $Expected and /health returned ok."
     return $app
 }
-$previous = Install-ZoomCheck $old '0.7.0'
+$previous = Install-ZoomCheck $old '0.8.0'
 $settings = "$root/api/settings/zoom-relay"
 $relay = 'https://relay.example.invalid/'
 Invoke-RestMethod $settings -Method Put -ContentType 'application/json' -Body (@{baseUrl=$relay} | ConvertTo-Json) | Out-Null
@@ -40,8 +40,9 @@ try {
     if ((Invoke-RestMethod $settings).baseUrl -ne $relay) { throw 'Lost saved relay URL.' }
     if ((Invoke-WebRequest "$root/").Content -notmatch 'id="btn-share"') { throw 'Missing sharing UI.' }
     if ((Invoke-WebRequest "$root/registration.js").Content -notmatch 'ZoomRegistration') { throw 'Missing form lookup.' }
+    if ((Invoke-WebRequest "$root/sharing.js").Content -notmatch 'share-received') { throw 'Missing share status UI.' }
     if ((Invoke-RestMethod "$root/api/sharing").share) { throw 'Unexpected active share.' }
-    Write-Host "Upgrade 0.7.0 -> $Version preserved the relay setting and served the updated dashboard."
+    Write-Host "Upgrade 0.8.0 -> $Version preserved the relay setting and served the updated dashboard."
 } finally {
     $current.Kill()
     $current.WaitForExit()
