@@ -28,6 +28,9 @@ internal sealed class RelaySession
 
     public required DateTimeOffset ExpiresAt { get; set; }
 
+    public DateTimeOffset ShareUntil { get; set; }
+    public SharedFrame? Share { get; set; }
+
     public bool Connected => CompanionTokenHash is not null;
 
     /// <summary>Envelopes awaiting the desktop, i.e. written by the companion.</summary>

@@ -173,6 +173,13 @@ public sealed class ZoomRelayClient
             envelope,
             cancellationToken);
 
+    public Task<ShareReceipt> WriteShareAsync(string id, string token, ShareWrite frame, CancellationToken ct)
+        => SendAsync<ShareReceipt>(HttpMethod.Put, $"api/v1/sessions/{Uri.EscapeDataString(id)}/desktop/share", token, frame, ct);
+
+    public Task<ShareReceipt> StopShareAsync(string id, string token, string generation, CancellationToken ct)
+        => SendAsync<ShareReceipt>(HttpMethod.Delete,
+            $"api/v1/sessions/{Uri.EscapeDataString(id)}/desktop/share/{Uri.EscapeDataString(generation)}", token, null, ct);
+
     private async Task<T> SendAsync<T>(
         HttpMethod method,
         string relativePath,
@@ -197,6 +204,8 @@ public sealed class ZoomRelayClient
             request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            if (method == HttpMethod.Put && response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed)
+                throw new ZoomRelayException("Share endpoint unavailable.") { SharingUnavailable = true };
             throw new ZoomRelayException(
                 response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Gone
                     ? "The ZoomCheck relay session expired. Create a new pairing code."
@@ -241,6 +250,8 @@ public sealed class ZoomRelayClient
 
 public sealed class ZoomRelayException : Exception
 {
+    public bool SharingUnavailable { get; init; }
+
     public ZoomRelayException(string message, Exception? innerException = null)
         : base(message, innerException)
     {

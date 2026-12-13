@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="color-scheme" content="light dark">
+  <title>실시간 출석 · ZoomCheck</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="view.css">
+  <script src="view.js" defer></script>
+</head>
+<body>
+  <header><div class="frame">
+    <b class="brand"><span>Zoom</span>Check</b>
+    <h1>실시간 출석</h1>
+    <span class="readonly">읽기 전용</span>
+    <span id="live" role="status">연결 중</span>
+  </div></header>
+  <main class="frame">
+    <section id="notice" aria-live="polite">
+      <h2 id="message">공유 링크를 확인하고 있어요</h2>
+      <p id="advice"></p>
+    </section>
+    <div hidden id="board">
+      <div class="overview">
+        <h2 id="scope"></h2>
+        <span id="total"></span>
+        <span id="excluded"></span>
+        <span id="updated"></span>
+      </div>
+      <section class="roster" aria-label="공유된 출석 명단">
+        <div class="controls">
+          <div id="filters" role="group" aria-label="참가자 상태">
+            <button data-key="absent">미참석 <span></span></button>
+            <button data-key="left">퇴장 <span></span></button>
+            <button data-key="all">전체 <span></span></button>
+            <button data-key="present">참석 <span></span></button>
+            <button data-key="duplicate">중복 접속 <span></span></button>
+          </div>
+          <label id="lookup">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+            <input type="search" id="query" autocomplete="off" spellcheck="false" aria-label="전체 명단에서 이름, 번호, 전화번호 검색" placeholder="이름, 번호, 전화번호 검색">
+          </label>
+        </div>
+        <div id="sheet" tabindex="0" aria-label="명단 스크롤">
+          <table aria-label="참가자별 출석 현황">
+            <thead><tr><th scope="col">번호</th><th scope="col">이름</th><th scope="col">그룹</th>
+              <th scope="col">출석 상태</th><th scope="col">전화번호</th><th scope="col">최근 입장</th><th scope="col">퇴장</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="empty" hidden role="status"></p>
+        </div>
+        <footer><span id="count"></span><span id="hint">전화번호를 누르면 복사돼요</span></footer>
+      </section>
+    </div>
+    <div id="feedback" role="status" hidden></div>
+  </main>
+  <template id="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg></template>
+</body>
+</html>

@@ -69,7 +69,8 @@ public static class RelayApp
         app.UseMiddleware<RelaySecurityHeadersMiddleware>();
         app.UseMiddleware<RelayRateLimitMiddleware>();
 
-        ConfigureCompanionAssets(app);
+        ConfigureAssets(app, "zoom-app");
+        ConfigureAssets(app, "view");
 
         app.MapRelayEndpoints();
         app.MapGet("/health", (RelaySessionStore store, TimeProvider clock) =>
@@ -79,7 +80,7 @@ public static class RelayApp
     }
 
     /// <summary>
-    /// Serves the Zoom companion bundle from <c>wwwroot/zoom-app</c> when present.
+    /// Serves only the named static bundle.
     /// </summary>
     /// <remarks>
     /// The bundle is copied into this project's <c>wwwroot/zoom-app</c> as a build-time asset; the
@@ -87,12 +88,12 @@ public static class RelayApp
     /// the directory is absent (for example a contracts-only CI job), static hosting is skipped
     /// rather than failing startup, and the API surface remains fully functional.
     /// </remarks>
-    private static void ConfigureCompanionAssets(WebApplication app)
+    private static void ConfigureAssets(WebApplication app, string folder)
     {
-        var root = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "zoom-app");
+        var root = Path.Combine(app.Environment.ContentRootPath, "wwwroot", folder);
         if (!Directory.Exists(root))
         {
-            app.Logger.LogInformation("Companion asset directory not present; serving API only.");
+            app.Logger.LogInformation("Static assets missing for folder.");
             return;
         }
 
@@ -100,12 +101,12 @@ public static class RelayApp
         app.UseDefaultFiles(new DefaultFilesOptions
         {
             FileProvider = provider,
-            RequestPath = "/zoom-app",
+            RequestPath = "/" + folder,
         });
         app.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = provider,
-            RequestPath = "/zoom-app",
+            RequestPath = "/" + folder,
             ServeUnknownFileTypes = false,
         });
     }
