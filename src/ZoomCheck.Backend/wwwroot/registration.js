@@ -2,12 +2,16 @@
   'use strict';
   const header = value => value.toLowerCase().replace(/[\s._*()（）-]/g, '');
   const fields = {
-    licence: ['의사번호', '의사면허번호', '의사번호의사면허번호', '의사면허번호숫자만', 'medicallicensenumber', 'physicianlicensenumber'],
+    full: ['성함', '이름', '성명', 'fullname', 'name'],
+    given: ['이름', 'firstname', 'givenname'],
+    family: ['성', 'lastname', 'familyname', 'surname'],
     email: ['email', 'emailaddress', 'useremail', '이메일', '이메일주소', '전자메일'],
     uuid: ['participantuuid', 'zoomparticipantuuid', '참가자uuid']
   };
+  const licenceHeader = /^(?:의사(?:면허)?번호(?:의사면허번호)?(?:를?입력해(?:주세요|주십시오|주시기바랍니다))?(?:숫자만)?[.!?。]?|medicallicen[cs]enumber|physicianlicen[cs]enumber)$/;
   function column(headers, field) {
-    const indices = headers.map((name, i) => fields[field].includes(header(name)) ? i : -1).filter(i => i >= 0);
+    const matches = value => field === 'licence' ? licenceHeader.test(value) : fields[field].includes(value);
+    const indices = headers.map((name, i) => matches(header(name)) ? i : -1).filter(i => i >= 0);
     return indices.length === 1 ? indices[0] : -1;
   }
   function licence(headers, row) {
@@ -16,7 +20,18 @@
   function lookup({headers, rows}, connections, query) {
     const term = query.trim();
     if (term) {
-      const hits = rows.filter(row => row.some(value => value === term));
+      // A search narrows the list of candidates only. It never establishes a link.
+      const fold = value => value.toLowerCase().replace(/\s/g, '');
+      const needle = fold(term);
+      const digits = /^[+()\d.\s-]+$/.test(term) && term.replace(/\D/g, '');
+      const full = column(headers, 'full'), given = column(headers, 'given'), family = column(headers, 'family');
+      const hits = rows.filter(row => {
+        if (row.some(value => fold(value).includes(needle) ||
+          (digits && value.replace(/\D/g, '').includes(digits)))) return true;
+        const names = row[given] && row[family]
+          ? [row[family] + row[given], row[given] + row[family]] : [row[full] || ''];
+        return names.some(name => fold(name).includes(needle) || (fold(name).length >= 2 && needle.includes(fold(name))));
+      });
       return { status: hits.length > 1 ? 'candidates' : hits.length ? 'candidate' : 'unknown', hits };
     }
     if (connections.length > 1) return { status: 'multiple', hits: [] };
@@ -114,7 +129,7 @@
         const data = await response.json();
         if (loading !== source) return;
         // Zoom reports can have meeting metadata before the participant table.
-        const start = data.findIndex(r => r.some(h => fields.licence.includes(header(h))) ||
+        const start = data.findIndex(r => r.some(h => licenceHeader.test(header(h))) ||
           (r.filter(Boolean).length >= 2 && (column(r, 'uuid') >= 0 || column(r, 'email') >= 0)));
         const i = Math.max(0, start);
         if (i === data.length - 1) throw new Error();
@@ -150,7 +165,15 @@
       const exact = status === 'uuid' || status === 'email';
       const list = exact ? summary : results;
       add(list, 'p', t('reg_' + status, {count:hits.length}), exact ? 'reg-exact' : 'reg-status').role = 'status';
-      hits.forEach((hit, i) => answer(list, results, report.headers, hit, t, i));
+      let shown = 0;
+      function more() {
+        const end = Math.min(hits.length, shown + 10);
+        for (; shown < end; shown++) answer(list, results, report.headers, hits[shown], t, shown);
+        if (shown < hits.length) {
+          const button = action(list, t('reg_more'), 'more', () => { button.remove(); more(); });
+        }
+      }
+      more();
     }
     input.oninput = search;
     search();
