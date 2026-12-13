@@ -122,12 +122,18 @@
     $('live').dataset.state = '';
   }
 
+  // Expiry of a local frame is not proof that the server link ended. Clear
+  // immediately and revalidate the same reader until the relay answers.
+  function revalidate() {
+    hide('연결을 다시 확인하고 있어요', '연결이 복구되면 최신 명단이 자동으로 표시돼요.', '재연결 중');
+  }
+
   function stop() {
     ++version;
     clearTimeout(timer);
     clearTimeout(deadline);
     running = false;
-    hide('공유가 종료됐어요', '회의가 끝났거나 운영자가 공유를 닫았어요. 새 링크가 필요하면 운영자에게 문의해 주세요.', '만료됨');
+    hide('공유가 종료됐어요', '회의 종료, 공유 중지 또는 참가자 정보 수신 중단으로 링크가 만료됐어요. 새 링크는 운영자에게 요청해 주세요.', '만료됨');
   }
 
   function show(frame, nonce) {
@@ -179,13 +185,13 @@
           if (current !== version) return;
         }
         const remaining = Math.min(frame.remainingMs, 30000) - Math.max(0, Date.now() - started);
-        if (!(remaining > 0)) return stop();
+        if (!(remaining > 0)) throw new Error();
         if (value) show(value, frame.nonce);
         clearTimeout(deadline);
-        deadline = setTimeout(stop, remaining);
+        deadline = setTimeout(revalidate, remaining);
       } catch {
         if (current !== version) return;
-        hide('연결을 다시 확인하고 있어요', '연결이 복구되면 최신 명단이 자동으로 표시돼요.', '재연결 중');
+        revalidate();
       } finally { clearTimeout(timeout); }
       if (current === version) timer = setTimeout(poll, 2500);
     }

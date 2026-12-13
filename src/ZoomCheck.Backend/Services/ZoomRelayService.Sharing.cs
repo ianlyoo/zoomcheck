@@ -8,6 +8,8 @@ namespace ZoomCheck.Backend.Services;
 
 public sealed record SharingStatus(string MeetingId, string Group, string Link);
 
+public sealed record SharingState(SharingStatus? Share, string? Reason = null, DateTimeOffset? SnapshotAt = null);
+
 public sealed partial class ZoomRelayService
 {
     private sealed class Publication(AttendanceApplicationService attendance, string meetingId, string? uuid, string group)
@@ -23,36 +25,63 @@ public sealed partial class ZoomRelayService
         public HashSet<string>? Members;
     }
 
-    // Same serialization gate as pairing and receipt of companion messages.
-    public async Task<SharingStatus?> GetSharingAsync(CancellationToken ct)
+    // Heartbeats can keep pairing alive. Only a verified participant snapshot can extend a link.
+    private async Task RequestMissingSnapshotAsync(RelaySession session, CancellationToken ct)
+    {
+        var now = _timeProvider.GetUtcNow();
+        if (session.Share is not { } share || share.Until <= now ||
+            session.LastSeenAt is not { } seen || seen <= now.AddSeconds(-15) ||
+            session.LastSyncRequest > now.AddSeconds(-8)) return;
+        if (session.WaitingForOccurrence || session.LastSnapshotAt <= (now + session.RelayOffset).AddSeconds(-13))
+            await RequestSnapshotAsync(session, ct);
+    }
+
+    private SharingState ReadSharing(string? meetingId, string? group)
+    {
+        var now = _timeProvider.GetUtcNow();
+        if (_session is not { Keys: not null } session || session.ExpiresAt <= now ||
+            session.SettingsVersion != Volatile.Read(ref _settingsVersion) || session.MeetingId is null)
+            return new(null, "pair");
+        if (meetingId is not null && session.MeetingId != meetingId) return new(null, "meeting");
+        var captured = session.LastSnapshotAt;
+        var relayNow = now + session.RelayOffset;
+        var active = session.Share is { } current && current.Until > now ? current.Status : null;
+        if (active is not null && group is not null && group != active.Group) return new(null, "group");
+        var reason = session.LastSeenAt is null || session.LastSeenAt <= now.AddSeconds(-20) ? "offline"
+            : session.WaitingForOccurrence || string.IsNullOrWhiteSpace(session.MeetingUuid) ? "occurrence"
+            : captured is null || captured <= relayNow.AddSeconds(-25) ? "stale"
+            : captured > relayNow.AddSeconds(30) ? "clock"
+            : null;
+        return new(active, reason, captured);
+    }
+
+    public async Task<SharingState> GetSharingAsync(CancellationToken ct)
     {
         await _sessionGate.WaitAsync(ct);
-        try
-        {
-            return _session is { Share: { } share } current && share.Until > _timeProvider.GetUtcNow()
-                && current.SettingsVersion == Volatile.Read(ref _settingsVersion) ? share.Status : null;
-        }
+        try { return ReadSharing(null, null); }
         finally { _sessionGate.Release(); }
     }
 
-    public async Task<SharingStatus?> StartSharingAsync(AttendanceApplicationService attendance,
+    public async Task<SharingState> StartSharingAsync(AttendanceApplicationService attendance,
         string meetingId, string group, CancellationToken ct)
     {
         await _sessionGate.WaitAsync(ct);
         try
         {
-            var now = _timeProvider.GetUtcNow();
-            if (_session is not { Keys: not null } session || session.MeetingId != meetingId
-                || session.SettingsVersion != Volatile.Read(ref _settingsVersion)
-                || string.IsNullOrWhiteSpace(session.MeetingUuid) || session.LastSnapshotAt is null
-                || session.LastSnapshotAt <= now.AddSeconds(-25) || session.ExpiresAt <= now)
-                return null;
-            if (session.Share is { } prior && prior.Until > now)
-                return prior.Group == group ? prior.Status : null;
+            var state = ReadSharing(meetingId, group);
+            if (state.Share is not null || state.Reason is not null)
+            {
+                if (state.Share is null && state.Reason is "stale" or "occurrence" &&
+                    _session is { } pending && !(pending.LastSyncRequest > _timeProvider.GetUtcNow().AddSeconds(-5)))
+                    await RequestSnapshotAsync(pending, ct);
+                return state;
+            }
+            var session = _session!;
             var share = new Publication(attendance, meetingId, session.MeetingUuid, group);
-            if (!await SendShareAsync(session, share, ct)) return null;
+            if (!await SendShareAsync(session, share, ct))
+                return state with { Reason = share.Members is null ? "roster" : "stale" };
             session.Share = share;
-            return share.Status;
+            return state with { Share = share.Status };
         }
         finally { _sessionGate.Release(); }
     }
@@ -100,7 +129,7 @@ public sealed partial class ZoomRelayService
     private async Task<bool> SendShareAsync(RelaySession session, Publication share, CancellationToken ct)
     {
         if (session.MeetingId != share.MeetingId || session.MeetingUuid != share.Uuid ||
-            session.LastSnapshotAt is not { } captured || captured <= _timeProvider.GetUtcNow().AddSeconds(-30))
+            session.LastSnapshotAt is not { } captured || captured <= (_timeProvider.GetUtcNow() + session.RelayOffset).AddSeconds(-30))
             return false;
         var board = await share.Attendance.BuildBoardAsync(share.MeetingId, ct);
         var roster = await share.Attendance.GetRosterAsync(ct);

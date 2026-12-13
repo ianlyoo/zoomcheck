@@ -9,7 +9,18 @@
   const link = $('share-link');
   const info = $('share-info');
   const t = key => (window.ZOOMCHECK_LOCALES[document.documentElement.lang] || window.ZOOMCHECK_LOCALES.ko)[key];
-  let current = null, busy = false;
+  let current = null, busy = false, waiting = false;
+  function source(data) {
+    const received = $('share-received');
+    received.hidden = !data.snapshotAt;
+    received.textContent = data.snapshotAt ? t('share_received') + ' · ' +
+      new Date(data.snapshotAt).toLocaleTimeString(document.documentElement.lang, { hourCycle: 'h23' }) : '';
+  }
+  function explain(data) {
+    source(data);
+    info.textContent = t('share_' + data.reason) || t('share_not_ready');
+    waiting = ['offline', 'occurrence', 'stale', 'pair', 'clock'].includes(data.reason);
+  }
   function render() {
     open.textContent = t(current ? 'share_on' : 'share_button');
     open.classList.toggle('share-on', Boolean(current));
@@ -36,15 +47,23 @@
       }
       const response = await fetch('/api/sharing', options);
       if (!response.ok) {
-        info.textContent = t(response.status === 501 ? 'share_upgrade' : response.status === 409 || response.status === 400 ? 'share_not_ready' : 'share_error');
+        if (response.status === 409 || response.status === 400) explain(await response.json());
+        else info.textContent = t(response.status === 501 ? 'share_upgrade' : 'share_error');
         return;
       }
       const data = await response.json();
       const previous = current;
       current = data.share || null;
-      if (method === 'DELETE') info.textContent = t(data.confirmed ? 'share_stopped' : 'share_expiring');
-      else if (previous && !current) info.textContent = t('share_stopped');
-      else if (method === 'POST') await copyUrl();
+      if (method === 'DELETE') {
+        waiting = false;
+        info.textContent = t(data.confirmed ? 'share_stopped' : 'share_expiring');
+      } else {
+        source(data);
+        if (method === 'POST') { waiting = false; await copyUrl(); }
+        else if (data.reason) explain(data);
+        else if (previous && !current) { waiting = false; info.textContent = t('share_expired'); }
+        else if (waiting) { waiting = false; info.textContent = current ? '' : t('share_ready'); }
+      }
     } catch { info.textContent = t('share_error'); }
     finally { busy = false; render(); }
   }

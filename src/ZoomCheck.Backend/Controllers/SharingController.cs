@@ -17,18 +17,18 @@ public sealed class SharingController(ZoomRelayService relay, AttendanceApplicat
 
     [HttpGet]
     public async Task<IActionResult> Status(CancellationToken ct)
-        => Local ? Ok(new { share = await relay.GetSharingAsync(ct) }) : NotFound();
+        => Local ? Ok(await relay.GetSharingAsync(ct)) : NotFound();
 
     [HttpPost]
     public async Task<IActionResult> Create(Start request, CancellationToken ct)
     {
         if (!Local) return NotFound();
         if (!MeetingIdNormalizer.TryNormalize(request.MeetingId, out var id) || request.Group?.Length > 100)
-            return BadRequest();
+            return BadRequest(new { reason = "meeting" });
         try
         {
-            var share = await relay.StartSharingAsync(attendance, id, request.Group?.Trim() ?? "", ct);
-            return share is null ? Conflict() : Ok(new { share });
+            var state = await relay.StartSharingAsync(attendance, id, request.Group?.Trim() ?? "", ct);
+            return state.Share is null ? Conflict(state) : Ok(state);
         }
         catch (ZoomRelayException ex) when (ex.SharingUnavailable)
         {

@@ -146,7 +146,7 @@ public sealed partial class RelaySessionStore
                 companionToken,
                 session.DesktopPublicKey,
                 session.Salt,
-                session.ExpiresAt));
+                session.ExpiresAt) { ServerTime = now });
         }
     }
 
@@ -262,7 +262,7 @@ public sealed partial class RelaySessionStore
                 session.Connected,
                 session.PublicKeyFor(reader.Peer()),
                 session.ExpiresAt,
-                batch));
+                batch) { ServerTime = now });
         }
     }
 
