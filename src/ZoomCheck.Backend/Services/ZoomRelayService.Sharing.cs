@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using ZoomCheck.Core.Models;
 using ZoomCheck.Infrastructure.Services;
 using ZoomCheck.Relay.Contracts;
 
@@ -22,7 +23,7 @@ public sealed partial class ZoomRelayService
         public string? Id;
         public SharingStatus? Status;
         public DateTimeOffset Until;
-        public HashSet<string>? Members;
+        public readonly Dictionary<string, int> Members = new();
     }
 
     // Heartbeats can keep pairing alive. Only a verified participant snapshot can extend a link.
@@ -79,7 +80,7 @@ public sealed partial class ZoomRelayService
             var session = _session!;
             var share = new Publication(attendance, meetingId, session.MeetingUuid, group);
             if (!await SendShareAsync(session, share, ct))
-                return state with { Reason = share.Members is null ? "roster" : "stale" };
+                return state with { Reason = share.Members.Count == 0 ? "roster" : "stale" };
             session.Share = share;
             return state with { Share = share.Status };
         }
@@ -133,24 +134,8 @@ public sealed partial class ZoomRelayService
             return false;
         var board = await share.Attendance.BuildBoardAsync(share.MeetingId, ct);
         var roster = await share.Attendance.GetRosterAsync(ct);
-        var phones = roster.ToDictionary(p => p.Id, p => p.Phone);
-        var scope = board.People.Where(p => share.Group.Length == 0 ||
-            string.Equals(share.Group, p.Group.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
-        // A later import must never expand the original audience's roster.
-        share.Members ??= scope.Select(p => p.RosterPersonId).ToHashSet();
-        if (scope.Length == 0 || !share.Members.SetEquals(scope.Select(p => p.RosterPersonId))) return false;
-        var data = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            group = share.Group, at = session.LastSnapshotAt,
-            excluded = scope.Count(p => p.IsExcluded),
-            people = scope.Where(p => !p.IsExcluded).Select(p => new
-            {
-                number = p.Sequence, name = p.Name, group = p.Group,
-                phone = phones.GetValueOrDefault(p.RosterPersonId, ""),
-                state = p.AttendanceState.ToString(), connections = p.ActiveConnectionCount,
-                joined = p.LastJoinedAt, left = p.LastLeftAt
-            })
-        });
+        var data = StaffFrame(board, roster, share.Group, captured, share.Members);
+        if (data is null) return false;
         var nonce = RandomNumberGenerator.GetBytes(12);
         var encrypted = new byte[data.Length + 16];
         using (var cipher = new AesGcm(share.Key, 16))
@@ -169,5 +154,37 @@ public sealed partial class ZoomRelayService
             share.Status = new(share.MeetingId, share.Group, url.AbsoluteUri);
         }
         return share.Until > _timeProvider.GetUtcNow();
+    }
+
+    // The only projection into a reader link. Use link-local keys so events can
+    // refer to the same person after sorting, with no Zoom or roster identifiers.
+    internal static byte[]? StaffFrame(AttendanceBoard board, IReadOnlyList<RosterPerson> roster,
+        string group, DateTimeOffset captured, Dictionary<string, int> members)
+    {
+        var scope = board.People.Where(p => group.Length == 0 ||
+            string.Equals(group, p.Group.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (scope.Length == 0) return null;
+        if (members.Count == 0)
+            foreach (var person in scope) members.Add(person.RosterPersonId, members.Count);
+        // An import cannot change who belongs to an existing link.
+        if (members.Count != scope.Length || scope.Any(p => !members.ContainsKey(p.RosterPersonId))) return null;
+        var visible = scope.Where(p => !p.IsExcluded).ToDictionary(p => p.RosterPersonId);
+        var contacts = roster.Where(p => visible.ContainsKey(p.Id)).ToDictionary(p => p.Id);
+        return JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            group, at = captured, excluded = scope.Length - visible.Count,
+            people = visible.Values.Select(p => new
+            {
+                key = members[p.RosterPersonId], number = p.Sequence, name = p.Name, group = p.Group,
+                phone = contacts.GetValueOrDefault(p.RosterPersonId)?.Phone ?? "",
+                email = contacts.GetValueOrDefault(p.RosterPersonId)?.Email ?? "",
+                state = p.AttendanceState.ToString(), connections = p.ActiveConnectionCount,
+                joins = p.JoinCount, joined = p.LastJoinedAt, left = p.LastLeftAt
+            }),
+            activity = board.RecentEvents
+                .Where(e => e.MatchedRosterPersonId is { } id && visible.ContainsKey(id))
+                .OrderByDescending(e => e.OccurredAt).Take(30)
+                .Select(e => new { key = members[e.MatchedRosterPersonId!], type = e.EventType.ToString(), at = e.OccurredAt })
+        });
     }
 }

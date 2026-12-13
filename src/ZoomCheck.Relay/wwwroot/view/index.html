@@ -16,6 +16,10 @@
     <b class="brand"><span>Zoom</span>Check</b>
     <h1>실시간 출석</h1>
     <span class="readonly">읽기 전용</span>
+    <div id="modes" role="group" aria-label="보기 선택" hidden>
+      <button id="roster-mode" aria-pressed="true">명단</button>
+      <button id="activity-mode" aria-pressed="false">최근 활동</button>
+    </div>
     <span id="live" role="status">연결 중</span>
   </div></header>
   <main class="frame">
@@ -39,25 +43,43 @@
             <button data-key="present">참석 <span></span></button>
             <button data-key="duplicate">중복 접속 <span></span></button>
           </div>
+          <strong id="activity-title" hidden>최근 활동 <small>최신순 · 최대 30건</small></strong>
           <label id="lookup">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
-            <input type="search" id="query" autocomplete="off" spellcheck="false" aria-label="전체 명단에서 이름, 번호, 전화번호 검색" placeholder="이름, 번호, 전화번호 검색">
+            <input type="search" id="query" autocomplete="off" spellcheck="false" aria-label="전체 명단에서 이름, 번호, 전화번호, 이메일 검색" placeholder="이름, 번호, 전화번호, 이메일 검색">
           </label>
         </div>
         <div id="sheet" tabindex="0" aria-label="명단 스크롤">
-          <table aria-label="참가자별 출석 현황">
+          <table id="roster" aria-label="참가자별 출석 현황">
             <thead><tr><th scope="col">번호</th><th scope="col">이름</th><th scope="col">그룹</th>
               <th scope="col">출석 상태</th><th scope="col">전화번호</th><th scope="col">최근 입장</th><th scope="col">퇴장</th>
             </tr></thead>
             <tbody id="rows"></tbody>
           </table>
+          <ol id="feed" aria-label="최근 활동" hidden></ol>
           <p id="empty" hidden role="status"></p>
         </div>
-        <footer><span id="count"></span><span id="hint">전화번호를 누르면 복사돼요</span></footer>
+        <footer><span id="count"></span><span id="hint">이름을 누르면 이메일과 활동을 볼 수 있어요</span></footer>
       </section>
     </div>
     <div id="feedback" role="status" hidden></div>
   </main>
+  <dialog id="detail" aria-labelledby="person-name">
+    <div class="detail-head">
+      <div><span id="person-group"></span><h2 id="person-name"></h2></div>
+      <button id="close" aria-label="상세 닫기" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+    </div>
+    <p id="presence"></p>
+    <dl>
+      <dt>전화번호</dt><dd id="phone"></dd>
+      <dt>이메일</dt><dd id="email"></dd>
+      <dt>최근 입장</dt><dd id="joined"></dd>
+      <dt>최근 퇴장</dt><dd id="left"></dd>
+    </dl>
+    <div id="copied" role="status"></div>
+    <h3>최근 활동</h3>
+    <ol id="history"></ol>
+  </dialog>
   <template id="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg></template>
 </body>
 </html>
