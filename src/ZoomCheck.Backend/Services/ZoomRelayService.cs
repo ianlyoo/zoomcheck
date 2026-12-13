@@ -342,6 +342,7 @@ public sealed partial class ZoomRelayService : IDisposable
                     await CheckMeetingAsync(session, validated.MeetingId, payload.MeetingUuid);
                     session.MeetingId = validated.MeetingId;
                     session.MeetingUuid = payload.MeetingUuid;
+                    if (payload.WaitingForOccurrence) session.WaitingForOccurrence = true;
                     session.Role = validated.Role;
                     session.SetSupportedApis(payload.SupportedApis);
                     session.LastSeenAt = _timeProvider.GetUtcNow();

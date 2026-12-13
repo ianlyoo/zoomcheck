@@ -39,7 +39,7 @@ async function companion() {
     window:{zoomSdk:sdk,crypto,atob,btoa,location:{origin:'https://relay.invalid'},addEventListener:listen},
     document:{getElementById:element,addEventListener:listen}, fetch, TextEncoder, TextDecoder, AbortController,
     setTimeout(fn,ms) { timers.set(fn,ms); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    setInterval() {}, clearInterval() {}
+    setInterval(fn) { if (fn.name === "heartbeat") events.heartbeat = fn; }, clearInterval() {}
   });
   await flush();
   element('pairing-code').value='123456';
@@ -47,15 +47,17 @@ async function companion() {
   await flush();
   const frames = () => sent.filter(x=>x.participants);
   assert.equal(frames().length,1);
-  return {sdk,frames,events,timers,serverTime,sync:async()=>{element('btn-sync').click();await flush();}};
+  return {sdk,frames,events,timers,serverTime,sent,sync:async()=>{element('btn-sync').click();await flush();}};
 }
 
 test('a missed occurrence or empty context cannot sign a frame or tear down the same meeting',async()=>{
-  const {sdk,frames,sync,events,serverTime}=await companion();
+  const {sdk,frames,sync,events,serverTime,sent}=await companion();
   assert.ok(Math.abs(Date.parse(frames()[0].capturedAt)-Date.parse(serverTime))<2000);
   const uuid=sdk.getMeetingUUID, context=sdk.getMeetingContext;
   sdk.getMeetingUUID=async()=>{throw Error('transient')};
   await sync();
+  events.heartbeat();await flush();
+  assert.equal(sent.at(-1).waitingForOccurrence,true);
   sdk.getMeetingUUID=uuid;
   sdk.getMeetingContext=async()=>({});
   await sync();

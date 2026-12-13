@@ -56,7 +56,8 @@ public sealed record ZoomRelayHeartbeatPayload(
     string? MeetingUuid,
     string? Role,
     IReadOnlyList<string>? SupportedApis,
-    DateTimeOffset? SentAt);
+    DateTimeOffset? SentAt,
+    bool WaitingForOccurrence = false);
 
 public sealed record ZoomParticipantRenameRequest(
     string? MeetingId,

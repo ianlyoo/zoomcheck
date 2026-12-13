@@ -351,7 +351,8 @@
       }
       // Missing evidence is neither a new meeting nor authority to reuse an old UUID.
       // A client that never provided an occurrence can still run the local dashboard.
-      if (!id || (zoom.meetingUuid && !uuid)) {
+      before.waitingForOccurrence = !id || Boolean(zoom.meetingUuid && !uuid);
+      if (before.waitingForOccurrence) {
         throw new RedactedError('현재 회의를 확인하고 있어요. ZoomCheck 창을 열어 두세요.');
       }
       if (!result || !Array.isArray(result.participants)) {
@@ -390,7 +391,8 @@
       meetingUuid: zoom.meetingUuid,
       role: zoom.role,
       supportedApis: zoom.supported,
-      sentAt: new Date().toISOString()
+      waitingForOccurrence: Boolean(session.waitingForOccurrence),
+      sentAt: new Date(Date.now() + clockOffset).toISOString()
     }).catch(function (error) {
       if (error instanceof RedactedError && error.kind === 'session') {
         teardown('릴레이 세션이 만료되었습니다. 다시 연결하세요.');
